@@ -31,9 +31,12 @@ export function composeHealth(feed: DrugFeed, today: string, affiliate?: Affilia
   if (!images.length && validUrl(item.cardUrl)) images.push(item.cardUrl);
   if (!images.length || images.length > 20) return null;
   // Hook with the product's common name, then up to three short facts lifted from the official text (not reworded).
-  const short = (s: string | undefined, max: number) => { const t = (s ?? '').replace(/^이 약은\s*/, '').replace(/에 사용합니다\.?$/, '').trim(); return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t; };
+  // Lines that would need a mid-sentence cut are dropped (never "…"); the cards carry the full text.
+  const short = (s: string | undefined, max: number) => { const t = (s ?? '').replace(/^이 약은\s*/, '').replace(/에 사용합니다\.?$/, '').trim(); return t && t.length <= max ? t : ''; };
   const name = item.name.split('(')[0].trim();
-  const facts = [item.when && `✔ 이럴 때: ${short(item.when, 48)}`, item.how && `✔ 이렇게: ${short(item.how, 48)}`, item.warn && `⚠ 주의: ${short(item.warn, 48)}`].filter((line): line is string => !!line);
+  const when = short(item.when, 60), how = short(item.how, 60), warn = short(item.warn, 60);
+  const facts = [when && `✔ 이럴 때: ${when}`, how && `✔ 이렇게: ${how}`, warn && `⚠ 주의: ${warn}`].filter((line): line is string => !!line);
+  if (facts.length < 3) facts.push('👉 복용법·주의사항은 사진에서 확인하세요');
   const topical = /(크림|연고|겔|파스|플라스타|카타플라스마|스프레이|점안|거즈|패치)/.test(item.name);
   const ingredient = item.ingredient?.trim() && item.ingredient.trim() !== '-' ? [`성분 ${item.ingredient.trim()}`] : [];
   const lines = [`💊 ${name}, 언제·어떻게 ${topical ? '쓸까' : '먹을까'}?`, ...ingredient, ...facts, '식약처 공식 자료 기준 · 복용 전 약사와 상의', item.pageUrl];
