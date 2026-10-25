@@ -27,5 +27,6 @@ export function quizFromIngredient(e:{type:string;title:string;facts:string[]}):
   if (e.type!=='ingredient'||!Number.isInteger(count)||count<2) return null;
   const name=e.title.replace(/^성분 하나 알기:\s*/,'').trim();
   const over=count>=20?Math.floor((count-1)/10)*10:count-1;
-  return {lines:[`${name} 성분 든 약`,`${over}개가`,'넘을까?'],answer:'O',answerLabel:`정답: ${count}개!`,reasons:reasons(e.facts[2]&&`대표 제품: ${e.facts[2]}`,e.facts[1]),point:{lines:['약 두 개 먹을 땐','성분 겹치는지 확인'],say:'약을 두 개 먹을 땐, 성분이 겹치는지 꼭 확인하세요.'}};
+  // Long names get their own line so no word wraps alone on the 1080px frame.
+  return {lines:name.length<=5?[`${name} 든 약`,`${over}개가`,'넘을까?']:[name,`든 약 ${over}개가`,'넘을까?'],answer:'O',answerLabel:`정답: ${count}개!`,reasons:reasons(e.facts[2]&&`대표 제품: ${e.facts[2]}`,e.facts[1]),point:{lines:['약 두 개 먹을 땐','성분 겹치는지 확인'],say:'약을 두 개 먹을 땐, 성분이 겹치는지 꼭 확인하세요.'}};
 }
