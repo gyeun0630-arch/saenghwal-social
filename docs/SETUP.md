@@ -4,7 +4,7 @@
 2. Meta 앱 화면에서 `threads_basic`, `threads_content_publish` 권한으로 계정 연결을 승인하고 사용자 액세스 토큰을 받습니다. 단기 토큰은 Meta 공식 문서의 `access_token?grant_type=th_exchange_token` 절차로 장기 토큰으로 교환합니다.
 3. GitHub 저장소 **Settings → Secrets and variables → Actions**에서 Secrets `THREADS_USER_ID`, `THREADS_ACCESS_TOKEN`을 추가합니다. Variables `POST_ENABLED`는 먼저 `0`으로 둡니다.
 4. **Actions → Threads posts → Run workflow**에서 초안을 확인하려면 로컬에서 `npm run draft -- --kind=cheongyak-weekly` 등을 실행합니다. 피드가 준비되고 문안을 소유자가 승인한 뒤에만 `POST_ENABLED`를 `1`로 바꿉니다.
-5. 토큰은 약 60일 만료입니다. 매월 **Threads token expiry** 워크플로가 만료일을 확인하고 10일 이내이면 실패합니다. 실패 알림을 받으면 Meta의 `refresh_access_token?grant_type=th_refresh_token` 절차로 유효한 장기 토큰을 갱신하고 새 토큰을 GitHub Secret에 다시 입력합니다. 만료된 경우에는 2단계 인증 절차부터 다시 진행합니다.
+5. 토큰은 약 60일 만료입니다. **Token refresh** 워크플로가 매월 1일·15일에 설정된 모든 토큰(Threads 건강, Threads, Instagram 건강)을 자동 연장합니다. 연장이 거절되거나 새 토큰 문자열이 돌아오면 실패하고 GitHub가 메일로 알립니다. 그때는 해당 Secret을 새 토큰으로 바꾸거나, 만료된 경우 2단계 인증 절차부터 다시 진행합니다.
 
 예약 발행 시간은 한국 시간 매일 08:00입니다. 항목이 없으면 게시하지 않습니다.
 

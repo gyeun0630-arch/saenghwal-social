@@ -1,7 +1,7 @@
-name: Threads token expiry
+name: Token refresh
 on:
   schedule:
-    - cron: '0 0 1 * *'
+    - cron: '0 0 1,15 * *' # 09:00 KST on the 1st and 15th
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,4 +18,5 @@ jobs:
       - run: npm run token-check
         env:
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
           INSTAGRAM_HEALTH_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_HEALTH_ACCESS_TOKEN }}

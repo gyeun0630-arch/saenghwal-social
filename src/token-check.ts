@@ -1,22 +1,23 @@
-const token = process.env.THREADS_ACCESS_TOKEN;
-if (!token) throw new Error('THREADS_ACCESS_TOKEN이 없습니다.');
-const response = await fetch('https://graph.threads.net/debug_token?input_token='+encodeURIComponent(token),{headers:{Authorization:`Bearer ${token}`}});
-if (!response.ok) throw new Error(`토큰 확인 실패 HTTP ${response.status}`);
-const result = await response.json() as {data?:{expires_at?:number;is_valid?:boolean}};
-const expiry = result.data?.expires_at;
-if (!result.data?.is_valid || !expiry) throw new Error('토큰이 유효하지 않거나 만료일을 확인할 수 없습니다.');
-const days = Math.floor((expiry*1000-Date.now())/86400000);
-console.log(`Threads 토큰 만료까지 ${days}일`);
-if (days <= 10) throw new Error('Threads 토큰 만료가 10일 이내입니다. docs/SETUP.md 절차로 갱신하세요.');
+// Twice a month: refresh every configured long-lived token (60 days) so posting never silently stops.
+// Fails (GitHub emails the owner) when a refresh is rejected, the token comes back changed, or none is configured.
+const targets = [
+  { name: 'Threads(건강)', token: process.env.THREADS_HEALTH_ACCESS_TOKEN, url: 'https://graph.threads.net/refresh_access_token', grant: 'th_refresh_token', secret: 'THREADS_HEALTH_ACCESS_TOKEN' },
+  { name: 'Threads', token: process.env.THREADS_ACCESS_TOKEN, url: 'https://graph.threads.net/refresh_access_token', grant: 'th_refresh_token', secret: 'THREADS_ACCESS_TOKEN' },
+  { name: 'Instagram(건강)', token: process.env.INSTAGRAM_HEALTH_ACCESS_TOKEN, url: 'https://graph.instagram.com/refresh_access_token', grant: 'ig_refresh_token', secret: 'INSTAGRAM_HEALTH_ACCESS_TOKEN' },
+].filter(t => t.token);
+if (targets.length === 0) throw new Error('확인할 토큰이 없습니다. GitHub Secrets를 확인하세요.');
 
-const instagramToken = process.env.INSTAGRAM_HEALTH_ACCESS_TOKEN;
-if (instagramToken) {
-  const url = new URL('https://graph.instagram.com/refresh_access_token');
-  url.searchParams.set('grant_type', 'ig_refresh_token');
-  url.searchParams.set('access_token', instagramToken);
-  const refresh = await fetch(url);
-  if (!refresh.ok) throw new Error(`Instagram token check HTTP ${refresh.status}`);
-  const data = await refresh.json() as { access_token?: string; expires_in?: number };
-  if (!data.access_token || !data.expires_in) throw new Error('Instagram token check failed');
-  console.log(`Instagram token expires in ${Math.floor(data.expires_in / 86400)} days after refresh; update the GitHub secret if the returned token changed.`);
+const problems: string[] = [];
+for (const t of targets) {
+  const url = new URL(t.url);
+  url.searchParams.set('grant_type', t.grant);
+  url.searchParams.set('access_token', t.token!);
+  const res = await fetch(url);
+  const data = await res.json().catch(() => ({})) as { access_token?: string; expires_in?: number; error?: { message?: string } };
+  if (!res.ok || !data.access_token || !data.expires_in) { problems.push(`${t.name}: 연장 실패 HTTP ${res.status} ${data.error?.message ?? ''} (docs/SETUP.md 절차로 새 토큰 발급)`); continue; }
+  const days = Math.floor(data.expires_in / 86400);
+  console.log(`${t.name}: 연장 완료, 만료까지 ${days}일`);
+  if (data.access_token !== t.token) problems.push(`${t.name}: 새 토큰이 발급됐습니다. GitHub Secret ${t.secret}에 다시 넣어 주세요 (Actions 로그에는 표시하지 않음).`);
+  else if (days <= 10) problems.push(`${t.name}: 만료까지 ${days}일입니다.`);
 }
+if (problems.length) throw new Error(problems.join('\n'));
