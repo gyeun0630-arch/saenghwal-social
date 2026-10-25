@@ -84,3 +84,12 @@ export function composeYakguk(feed: YakgukFeed, today: string): string | null {
   if (!item) return null;
   return finish(`${item.name}(${item.date})이 이틀 뒤입니다.`, ['휴일에 약국이 필요하면 방문 전 운영 여부를 확인해 주세요.'], item.url, '#휴일약국');
 }
+// Instagram twin of a Threads post: links aren't clickable there, so the URL line becomes a profile-link pointer,
+// and PNG cards switch to their JPEG routes (Instagram accepts JPEG only). Holiday cards have no JPEG route → null.
+export function toInstagram(post: {text:string;images:string[]}, pageUrl: string): {text:string;images:string[]} | null {
+  const images = post.images.map(url => url.replace('/card/', '/card-jpg/'));
+  if (!images.length || images.length > 10 || images.some(url => !url.includes('/card-jpg/') || /\/card-jpg\/holiday\//.test(url))) return null;
+  const lines = post.text.split('\n').map(line => line === pageUrl ? '📍 더 많은 약 정보·문 연 약국: 프로필 링크' : line);
+  const tags = lines.pop() ?? '';
+  return { text: [...lines, '', '💊 저장해 두고 필요할 때 꺼내 보세요', `${tags} #건강정보 #상비약`].join('\n'), images };
+}

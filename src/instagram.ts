@@ -45,3 +45,13 @@ export async function publishInstagram(post: { text: string; images: string[] },
   if (typeof data.id !== 'string') throw new Error('Instagram publish ID missing; check the account');
   return data.id;
 }
+
+// Same guard as Threads: skip when a post with the same first line went up in the last 20 hours.
+export async function alreadyPostedInstagram(text: string, userId: string, token: string, fetcher: Fetcher = fetch): Promise<boolean> {
+  const head = text.split('\n')[0].trim();
+  const response = await fetcher(`${base}/${encodeURIComponent(userId)}/media?fields=caption,timestamp&limit=10`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!response.ok) return false;
+  const json = await response.json() as { data?: { caption?: string; timestamp?: string }[] };
+  const since = Date.now() - 20 * 3600 * 1000;
+  return (json.data ?? []).some(x => (x.caption ?? '').split('\n')[0].trim() === head && Date.parse(x.timestamp ?? '') > since);
+}

@@ -30,3 +30,11 @@ test('Instagram draft uses JPEG and omits links', () => {
   assert.ok(post?.text.includes('오늘의 약'));
   assert.ok(!post?.text.includes('https://'));
 });
+
+test('Instagram twin swaps PNG cards for JPEG and the link for a profile pointer', async () => {
+  const { toInstagram } = await import('../src/compose.js');
+  const post = toInstagram({ text: '💊 훅\n✔ 사실\nhttps://h.kr/ingredient/a\n#약성분', images: ['https://h.kr/card/ingredient/a/1', 'https://h.kr/card/ingredient/a/2'] }, 'https://h.kr/ingredient/a')!;
+  assert.deepEqual(post.images, ['https://h.kr/card-jpg/ingredient/a/1', 'https://h.kr/card-jpg/ingredient/a/2']);
+  assert.ok(!post.text.includes('https://') && post.text.includes('프로필 링크') && post.text.endsWith('#약성분 #건강정보 #상비약'));
+  assert.equal(toInstagram({ text: 'x\n#t', images: ['https://h.kr/card/holiday/2026-12-25'] }, 'https://h.kr'), null);
+});
