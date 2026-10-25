@@ -1,25 +1,27 @@
 export type Kind = 'cheongyak-weekly' | 'jiwon-deadlines' | 'yakguk-holiday' | 'health-daily' | 'health-noon' | 'health-evening' | 'ig-health-daily';
-export type DailyFeed = { date: string; morning: NonNullable<DrugFeed['item']>; noon: { itemSeq: string; name: string; warn: string; mix: string; pageUrl: string; cardUrl: string }; evening: { type: 'ingredient' | 'holiday'; title: string; pageUrl: string; cards: string[]; facts: string[] } };
+export type DailyFeed = { date: string; morning: NonNullable<DrugFeed['item']>; noon: { itemSeq: string; name: string; warn: string; mix: string; se?: string; pageUrl: string; cardUrl: string }; evening: { type: 'ingredient' | 'holiday'; title: string; pageUrl: string; cards: string[]; facts: string[] } };
 export function composeDaily(feed: DailyFeed, today: string, kind: 'health-noon' | 'health-evening'): { text: string; images: string[] } | null {
   if (feed.date !== today) return null;
   const noon = kind === 'health-noon';
   const item = noon ? feed.noon : feed.evening;
   if (!item || !validUrl(item.pageUrl)) return null;
-  const images = noon ? [feed.noon.cardUrl] : feed.evening.cards;
+  // Threads gets the exact Instagram JPEG cards (holiday cards have no JPEG route and stay PNG).
+  const images = (noon ? [feed.noon.cardUrl] : feed.evening.cards).map(jpg);
   if (!images.length || images.some(url => !validUrl(url)) || (noon && images.length !== 1)) return null;
-  // Same tone as the morning post: emoji hook, short ✔/⚠ facts (dropped if they'd need a cut), source, link, tags.
-  const fit = (t: string) => t && t.length <= 60 ? t : '';
+  // Information-first like the morning post: emoji hook, full official sentences (already trimmed at sentence/clause ends, never "…").
   const ingredientName = feed.evening.title.replace(/^성분 하나 알기:\s*/, '');
   const hook = noon ? `⚠️ ${feed.noon.name.split('(')[0].trim()}, 이건 꼭 조심하세요` : feed.evening.type === 'holiday' ? '💊 휴일에 문 연 약국, 바로 찾기' : `💊 ${ingredientName}, 어떤 약에 들어 있을까?`;
-  const facts = noon ? [fit(feed.noon.warn) && `⚠ 주의: ${fit(feed.noon.warn)}`, fit(feed.noon.mix) && `🚫 같이 먹으면 안 돼요: ${fit(feed.noon.mix)}`] : feed.evening.type === 'holiday' ? ['✔ 지역별 휴일 약국·응급실 한 번에', '⚠ 방문 전 전화로 영업 여부 확인', '🚑 응급 상황은 119'] : [feed.evening.facts[0] && `✔ ${feed.evening.facts[0].replace(`${ingredientName} 성분을 포함한 제품`, '이 성분이 든 약:')}`, fit(feed.evening.facts[1] ?? '') && `⚠ 주의: ${fit(feed.evening.facts[1] ?? '')}`];
-  const shown = facts.filter((x): x is string => !!x);
-  if (shown.length < 2) shown.push('👉 자세한 주의사항은 사진에서 확인하세요');
+  const [count, warning, products] = feed.evening.facts;
+  const facts = noon ? [feed.noon.warn && `⚠ 주의: ${feed.noon.warn}`, feed.noon.mix && `🚫 같이 먹으면 안 돼요: ${feed.noon.mix}`, feed.noon.se && `💡 이럴 땐 멈추세요: ${feed.noon.se}`]
+    : feed.evening.type === 'holiday' ? ['✔ 지역별 휴일 약국·응급실을 한 번에 볼 수 있어요', '⚠ 방문 전 전화로 영업 여부를 꼭 확인하세요', '🚑 응급 상황은 119']
+    : [count && `✔ ${count.replace(`${ingredientName} 성분을 포함한 제품`, '이 성분이 든 약:')}`, products && `✔ 대표 제품: ${products}`, warning && `⚠ 공통 주의: ${warning}`];
   const source = noon || feed.evening.type === 'ingredient' ? '식약처 공식 자료 기준 · 복용 전 약사와 상의' : '공공데이터포털 약국·응급실 자료 기준';
   const tags = noon ? '#약정보 #약주의 #생활건강' : feed.evening.type === 'holiday' ? '#휴일약국 #응급실 #생활건강' : '#약성분 #약정보 #생활건강';
-  const text = [hook, ...shown, source, item.pageUrl, tags].join('\n');
-  return [...text].length <= 250 ? { text, images } : null;
+  const text = fitLines(hook, facts, [source, item.pageUrl, tags]);
+  if (!text) return null;
+  return { text, images };
 }
-export type DrugFeed = { date: string; item: { itemSeq: string; name: string; ingredient: string; hook?: string; when?: string; how?: string; warn?: string; pageUrl: string; cardUrl: string; cards?: string[]; cardsJpg?: string[]; affiliate?: Affiliate; prescription?: boolean } | null };
+export type DrugFeed = { date: string; item: { itemSeq: string; name: string; ingredient: string; hook?: string; when?: string; how?: string; warn?: string; mix?: string; pageUrl: string; cardUrl: string; cards?: string[]; cardsJpg?: string[]; affiliate?: Affiliate; prescription?: boolean } | null };
 export function composeInstagramHealth(feed: DrugFeed, today: string): {text:string;images:string[]} | null {
   const item = feed.item;
   const thread = composeHealth(feed, today);
@@ -38,25 +40,32 @@ const validUrl = (url: string) => /^https:\/\/[^\s]+$/.test(url);
 export function composeHealth(feed: DrugFeed, today: string, affiliate?: Affiliate, coupangEnabled = false): {text:string;images:string[]} | null {
   const item = feed.item;
   if (feed.date !== today || !item || !validUrl(item.pageUrl) || !item.name?.trim()) return null;
-  const images = (item.cards ?? []).filter(validUrl);
+  const images = (item.cardsJpg?.length ? item.cardsJpg : item.cards ?? []).filter(validUrl);
   if (!images.length && validUrl(item.cardUrl)) images.push(item.cardUrl);
   if (!images.length || images.length > 20) return null;
-  // Hook with the product's common name, then up to three short facts lifted from the official text (not reworded).
-  // Lines that would need a mid-sentence cut are dropped (never "…"); the cards carry the full text.
-  const short = (s: string | undefined, max: number) => { const t = (s ?? '').replace(/^이 약은\s*/, '').replace(/에 사용합니다\.?$/, '').trim(); return t && t.length <= max ? t : ''; };
+  // Hook, then the official sentences in full (the feed trims at sentence/clause ends, never "…").
   const name = item.name.split('(')[0].trim();
-  const when = short(item.when, 60), how = short(item.how, 60), warn = short(item.warn, 60);
-  const facts = [when && `✔ 이럴 때: ${when}`, how && `✔ 이렇게: ${how}`, warn && `⚠ 주의: ${warn}`].filter((line): line is string => !!line);
-  if (facts.length < 3) facts.push('👉 복용법·주의사항은 사진에서 확인하세요');
+  const use = (item.when ?? '').replace(/^이 약은\s*/, '').replace(/에 사용합니다\.?$/, '').trim();
+  const facts = [use && `✔ 이럴 때: ${use}`, item.how && `✔ 이렇게: ${item.how}`, item.warn && `⚠ 주의: ${item.warn}`, item.mix && `🚫 같이 먹으면 안 돼요: ${item.mix}`];
   const topical = /(크림|연고|겔|파스|플라스타|카타플라스마|스프레이|점안|거즈|패치)/.test(item.name);
   const ingredient = item.ingredient?.trim() && item.ingredient.trim() !== '-' ? [`성분 ${item.ingredient.trim()}`] : [];
-  const lines = [item.hook?.trim() ? `💊 ${item.hook.trim()}` : `💊 ${name}, 언제·어떻게 ${topical ? '쓸까' : '먹을까'}?`, ...ingredient, ...facts, '식약처 공식 자료 기준 · 복용 전 약사와 상의', item.pageUrl];
+  const head = item.hook?.trim() ? `💊 ${item.hook.trim()}` : `💊 ${name}, 언제·어떻게 ${topical ? '쓸까' : '먹을까'}?`;
+  const tail = ['식약처 공식 자료 기준 · 복용 전 약사와 상의', item.pageUrl];
   const link = affiliate ?? item.affiliate;
-  if (coupangEnabled && link && item.prescription === false && !link.prescription && validUrl(link.url) && link.url !== item.pageUrl) lines.push(link.url, affiliateDisclosure);
-  lines.push('#약정보 #생활건강');
-  const text = lines.join('\n');
-  return [...text].length <= 300 ? {text,images} : null;
+  if (coupangEnabled && link && item.prescription === false && !link.prescription && validUrl(link.url) && link.url !== item.pageUrl) tail.push(link.url, affiliateDisclosure);
+  tail.push('#약정보 #생활건강');
+  const text = fitLines([head, ...ingredient].join('\n'), facts, tail);
+  return text ? {text,images} : null;
 }
+// Threads allows 500 characters: drop whole fact lines (longest first) until it fits; a post with no facts left is skipped.
+function fitLines(head: string, facts: (string | false | undefined)[], tail: string[]): string | null {
+  const kept = facts.filter((x): x is string => !!x);
+  if (!kept.length) kept.push('👉 자세한 내용은 사진에서 확인하세요');
+  const build = () => [head, ...kept, ...tail].join('\n');
+  while ([...build()].length > 500 && kept.length > 1) kept.splice(kept.findIndex(x => x.length === Math.max(...kept.map(k => k.length))), 1);
+  return kept.length && [...build()].length <= 500 ? build() : null;
+}
+const jpg = (url: string) => /\/card\/holiday\//.test(url) ? url : url.replace('/card/', '/card-jpg/');
 function finish(head: string, lines: string[], url: string, tag: string): string | null {
   if (!validUrl(url)) return null;
   let body = `${head}\n${lines.join('\n')}\n${note}\n${url}\n${tag}`;
