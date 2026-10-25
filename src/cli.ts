@@ -1,5 +1,5 @@
 import {composeCheongyak,composeJiwon,composeYakguk,composeHealth,composeDaily,composeInstagramHealth,type DailyFeed,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
-import {publish} from './threads.js';
+import {publish,alreadyPosted} from './threads.js';
 import {publishInstagram} from './instagram.js';
 const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://health.saenghwal.kr/feed/holidays.json','health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','ig-health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','health-noon':'https://health.saenghwal.kr/feed/daily.json','health-evening':'https://health.saenghwal.kr/feed/daily.json'};
 const action = process.argv[2];
@@ -20,6 +20,7 @@ else {
   const userId = process.env[`${prefix}_USER_ID`] ?? '';
   const token = process.env[`${prefix}_ACCESS_TOKEN`] ?? '';
   if (!userId || !token) { console.log(`${prefix} 계정 설정이 없어 발행하지 않았습니다.`); process.exit(0); }
+  if (kind !== 'ig-health-daily' && await alreadyPosted(payload.text,userId,token)) { console.log('오늘 같은 글이 이미 있어 건너뜁니다.'); process.exit(0); }
   const id = kind === 'ig-health-daily' ? await publishInstagram({text:payload.text,images:payload.images},userId,token) : await publish(payload,userId,token);
   console.log(`발행 완료: ${id}`);
 }

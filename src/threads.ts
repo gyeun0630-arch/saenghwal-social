@@ -57,3 +57,13 @@ export async function publish(post: string | ThreadPost, userId: string, token: 
   if (typeof json.id !== 'string') throw new Error('Threads 발행 ID가 없습니다: 계정에서 확인하세요');
   return json.id;
 }
+
+// Guards against a late scheduled run re-posting what a manual run already published (same first line within 20 hours).
+export async function alreadyPosted(text: string, userId: string, token: string, fetcher: Fetcher = fetch): Promise<boolean> {
+  const head = text.split('\n')[0].trim();
+  const response = await fetcher(`${base}/${encodeURIComponent(userId)}/threads?fields=text,timestamp&limit=10`, {headers:{Authorization:`Bearer ${token}`}});
+  if (!response.ok) return false;
+  const json = await response.json() as {data?:{text?:string;timestamp?:string}[]};
+  const since = Date.now() - 20 * 3600 * 1000;
+  return (json.data ?? []).some(x => (x.text ?? '').split('\n')[0].trim() === head && Date.parse(x.timestamp ?? '') > since);
+}
