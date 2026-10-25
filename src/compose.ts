@@ -1,4 +1,4 @@
-export type Kind = 'cheongyak-weekly' | 'jiwon-deadlines' | 'yakguk-holiday' | 'health-daily' | 'health-noon' | 'health-evening' | 'ig-health-daily' | 'cheongyak-morning' | 'cheongyak-noon' | 'cheongyak-evening';
+export type Kind = 'cheongyak-weekly' | 'jiwon-deadlines' | 'yakguk-holiday' | 'health-daily' | 'health-noon' | 'health-evening' | 'ig-health-daily' | 'cheongyak-morning' | 'cheongyak-noon' | 'cheongyak-evening' | 'jiwon-morning' | 'jiwon-noon' | 'jiwon-evening';
 export type DailyFeed = { date: string; morning: NonNullable<DrugFeed['item']>; noon: { itemSeq: string; name: string; warn: string; mix: string; se?: string; pageUrl: string; cardUrl: string; cards?: string[] }; evening: { type: 'ingredient' | 'holiday'; title: string; pageUrl: string; cards: string[]; facts: string[] } };
 export function composeDaily(feed: DailyFeed, today: string, kind: 'health-noon' | 'health-evening'): { text: string; images: string[] } | null {
   if (feed.date !== today) return null;
@@ -107,15 +107,19 @@ export function toInstagram(post: {text:string;images:string[]}, pageUrl: string
   return { text: [...lines, '', wording.save, `${tags} ${wording.tags}`].join('\n'), images };
 }
 
-// 생활청약: the site's /feed/daily.json?date= already picks the day's three posts from 청약홈 data.
-export type CheongyakPost = { title: string; hook: string; facts: string[]; pageUrl: string; cards: string[]; cardsJpg: string[] };
-export type CheongyakDay = { date: string; morning: CheongyakPost | null; noon: CheongyakPost | null; evening: CheongyakPost | null };
-const CHEONGYAK_IG: InstagramWording = { pointer: '📍 전국 청약 일정·당첨 발표: 프로필 링크', save: '🏠 저장해 두고 청약 일정 놓치지 마세요', tags: '#부동산 #청약정보' };
-export function composeCheongyakDaily(feed: CheongyakDay, date: string, slot: 'morning'|'noon'|'evening'): { threads: {text:string;images:string[]}; instagram: {text:string;images:string[]}|null } | null {
-  const item = feed.date === date ? feed[slot] : null;
+// 생활청약 / 생활지원: each site's /feed/daily.json?date= already picks the day's three posts from public data.
+export type SitePost = { title: string; hook: string; facts: string[]; pageUrl: string; cards: string[]; cardsJpg: string[] };
+export type SiteDay = { date: string; morning: SitePost | null; noon: SitePost | null; evening: SitePost | null };
+export type SiteAccount = 'cheongyak' | 'jiwon';
+const BRANDS: Record<SiteAccount, { emoji: string; source: string; tags: string; ig: InstagramWording }> = {
+  cheongyak: { emoji: '🏠', source: '청약홈 공공데이터 기준 · 최종 확인은 모집공고문', tags: '#청약 #아파트청약 #청약일정 #생활청약', ig: { pointer: '📍 전국 청약 일정·당첨 발표: 프로필 링크', save: '🏠 저장해 두고 청약 일정 놓치지 마세요', tags: '#부동산 #청약정보' } },
+  jiwon: { emoji: '💰', source: '정부24 공공서비스 정보 기준 · 최종 확인은 정부24·소관기관', tags: '#지원금 #정부지원금 #복지 #생활지원', ig: { pointer: '📍 내게 맞는 지원금 찾기: 프로필 링크', save: '💰 저장해 두고 신청 기한 놓치지 마세요', tags: '#정부지원 #혜택' } },
+};
+export function composeSiteDaily(account: SiteAccount, feed: SiteDay, date: string, slot: 'morning'|'noon'|'evening'): { threads: {text:string;images:string[]}; instagram: {text:string;images:string[]}|null } | null {
+  const item = feed.date === date ? feed[slot] : null, brand = BRANDS[account];
   if (!item || !validUrl(item.pageUrl) || !item.cardsJpg.length || item.cardsJpg.some(url => !validUrl(url))) return null;
-  const text = fitLines(`🏠 ${item.hook}`, item.facts.map(f => `✔ ${f}`), ['청약홈 공공데이터 기준 · 최종 확인은 모집공고문', item.pageUrl, '#청약 #아파트청약 #청약일정 #생활청약']);
+  const text = fitLines(`${brand.emoji} ${item.hook}`, item.facts.map(f => `✔ ${f}`), [brand.source, item.pageUrl, brand.tags]);
   if (!text) return null;
   const threads = { text, images: item.cardsJpg };
-  return { threads, instagram: toInstagram(threads, item.pageUrl, CHEONGYAK_IG) };
+  return { threads, instagram: toInstagram(threads, item.pageUrl, brand.ig) };
 }

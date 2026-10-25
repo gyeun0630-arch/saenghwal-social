@@ -3,7 +3,7 @@ import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 // Posts prepared ahead by `npm run plan` (src/plan.ts); the scheduled job uploads these when present.
 export type Slot = 'morning'|'noon'|'evening';
-export type Account = 'health'|'cheongyak';
+export type Account = 'health'|'cheongyak'|'jiwon';
 export type PlannedPost = {date:string;slot:Slot;time:string;title:string;status:'ready'|'skip';threads:{text:string;images:string[]}|null;instagram:{text:string;images:string[]}|null};
 export const SLOTS: {slot:Slot;time:string;folder:string}[] = [
   {slot:'morning',time:'08:00',folder:'1_아침_08시'},

@@ -1,12 +1,12 @@
 // Prepares each day's three posts ahead of time for evening review:
-//   content/[cheongyak/]<date>/<slot>/post.json → what the scheduled job uploads (committed)
-//   ../생활건강_업로드예약 · ../생활청약_업로드예약/<date>/… → phone-friendly preview (card JPGs + captions) in OneDrive
-// Usage: npm run plan -- [--account=health|cheongyak] [--from=YYYY-MM-DD] [--days=7] [--force=true]
+//   content/[cheongyak|jiwon/]<date>/<slot>/post.json → what the scheduled job uploads (committed)
+//   ../생활건강·생활청약·생활지원_업로드예약/<date>/… → phone-friendly preview (card JPGs + captions) in OneDrive
+// Usage: npm run plan -- [--account=health|cheongyak|jiwon] [--from=YYYY-MM-DD] [--days=7] [--force=true]
 import {mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {SLOTS,contentDir,contentPath,type Account,type PlannedPost} from './planned.js';
-import {composeHealth,composeInstagramHealth,composeDaily,composeCheongyakDaily,toInstagram,type DailyFeed,type CheongyakDay} from './compose.js';
+import {composeHealth,composeInstagramHealth,composeDaily,composeSiteDaily,toInstagram,type DailyFeed,type SiteDay} from './compose.js';
 
 type Pair = {threads:{text:string;images:string[]}|null;instagram:{text:string;images:string[]}|null};
 const ACCOUNTS: Record<Account,{name:string;feed:string;preview:string;build:(feed:unknown,date:string,slot:PlannedPost['slot'])=>Pair}> = {
@@ -16,7 +16,8 @@ const ACCOUNTS: Record<Account,{name:string;feed:string;preview:string;build:(fe
     const threads = composeDaily(feed,date,slot === 'noon' ? 'health-noon' : 'health-evening');
     return {threads,instagram:threads && toInstagram(threads,(slot === 'noon' ? feed.noon : feed.evening).pageUrl)};
   }},
-  cheongyak: {name:'생활청약',feed:'https://cheongyak.saenghwal.kr/feed/daily.json',preview:'생활청약_업로드예약',build:(f,date,slot) => composeCheongyakDaily(f as CheongyakDay,date,slot) ?? {threads:null,instagram:null}},
+  cheongyak: {name:'생활청약',feed:'https://cheongyak.saenghwal.kr/feed/daily.json',preview:'생활청약_업로드예약',build:(f,date,slot) => composeSiteDaily('cheongyak',f as SiteDay,date,slot) ?? {threads:null,instagram:null}},
+  jiwon: {name:'생활지원',feed:'https://jiwon.saenghwal.kr/feed/daily.json',preview:'생활지원_업로드예약',build:(f,date,slot) => composeSiteDaily('jiwon',f as SiteDay,date,slot) ?? {threads:null,instagram:null}},
 };
 
 const args = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => a.slice(2).split('=')));

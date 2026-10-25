@@ -10,7 +10,7 @@ on:
         description: 'Post kind'
         required: true
         type: choice
-        options: [health-daily, ig-health-daily, health-noon, health-evening, cheongyak-morning, cheongyak-noon, cheongyak-evening, cheongyak-weekly, jiwon-deadlines, yakguk-holiday]
+        options: [health-daily, ig-health-daily, health-noon, health-evening, cheongyak-morning, cheongyak-noon, cheongyak-evening, jiwon-morning, jiwon-noon, jiwon-evening, cheongyak-weekly, jiwon-deadlines, yakguk-holiday]
 permissions:
   contents: read
 jobs:
@@ -29,13 +29,14 @@ jobs:
           INPUT_KIND: ${{ inputs.kind }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
-          # Each scheduled slot posts 생활건강 and then 생활청약 (cy); a manual run posts only the chosen kind.
-          if [ -n "$INPUT_KIND" ]; then kind="$INPUT_KIND"; cy="";
-          elif [ "$SCHEDULE" = '0 3 * * *' ]; then kind=health-noon; cy=cheongyak-noon;
-          elif [ "$SCHEDULE" = '0 10 * * *' ]; then kind=health-evening; cy=cheongyak-evening;
-          else kind=health-daily; cy=cheongyak-morning; fi
+          # Each scheduled slot posts 생활건강, then 생활청약 (cy) and 생활지원 (jw); a manual run posts only the chosen kind.
+          if [ -n "$INPUT_KIND" ]; then kind="$INPUT_KIND"; cy=""; jw="";
+          elif [ "$SCHEDULE" = '0 3 * * *' ]; then kind=health-noon; cy=cheongyak-noon; jw=jiwon-noon;
+          elif [ "$SCHEDULE" = '0 10 * * *' ]; then kind=health-evening; cy=cheongyak-evening; jw=jiwon-evening;
+          else kind=health-daily; cy=cheongyak-morning; jw=jiwon-morning; fi
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
           echo "cy=$cy" >> "$GITHUB_OUTPUT"
+          echo "jw=$jw" >> "$GITHUB_OUTPUT"
       - name: Scheduled or manual post
         env:
           POST_ENABLED: ${{ vars.POST_ENABLED }}
@@ -50,6 +51,10 @@ jobs:
           THREADS_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.THREADS_CHEONGYAK_ACCESS_TOKEN }}
           INSTAGRAM_CHEONGYAK_USER_ID: ${{ secrets.INSTAGRAM_CHEONGYAK_USER_ID }}
           INSTAGRAM_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_CHEONGYAK_ACCESS_TOKEN }}
+          THREADS_JIWON_USER_ID: ${{ secrets.THREADS_JIWON_USER_ID }}
+          THREADS_JIWON_ACCESS_TOKEN: ${{ secrets.THREADS_JIWON_ACCESS_TOKEN }}
+          INSTAGRAM_JIWON_USER_ID: ${{ secrets.INSTAGRAM_JIWON_USER_ID }}
+          INSTAGRAM_JIWON_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_JIWON_ACCESS_TOKEN }}
         run: npm run post -- --kind=${{ steps.select.outputs.kind }}
       - name: 생활청약 post
         if: always() && steps.select.outputs.cy != ''
@@ -61,3 +66,13 @@ jobs:
           INSTAGRAM_CHEONGYAK_USER_ID: ${{ secrets.INSTAGRAM_CHEONGYAK_USER_ID }}
           INSTAGRAM_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_CHEONGYAK_ACCESS_TOKEN }}
         run: npm run post -- --kind=${{ steps.select.outputs.cy }}
+      - name: 생활지원 post
+        if: always() && steps.select.outputs.jw != ''
+        continue-on-error: true
+        env:
+          POST_ENABLED: ${{ vars.POST_ENABLED }}
+          THREADS_JIWON_USER_ID: ${{ secrets.THREADS_JIWON_USER_ID }}
+          THREADS_JIWON_ACCESS_TOKEN: ${{ secrets.THREADS_JIWON_ACCESS_TOKEN }}
+          INSTAGRAM_JIWON_USER_ID: ${{ secrets.INSTAGRAM_JIWON_USER_ID }}
+          INSTAGRAM_JIWON_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_JIWON_ACCESS_TOKEN }}
+        run: npm run post -- --kind=${{ steps.select.outputs.jw }}
