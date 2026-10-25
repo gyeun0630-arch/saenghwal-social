@@ -7,13 +7,16 @@ export function composeDaily(feed: DailyFeed, today: string, kind: 'health-noon'
   if (!item || !validUrl(item.pageUrl)) return null;
   const images = noon ? [feed.noon.cardUrl] : feed.evening.cards;
   if (!images.length || images.some(url => !validUrl(url)) || (noon && images.length !== 1)) return null;
-  const hook = noon ? `이 약은 꼭 조심: ${feed.noon.name.split('(')[0].trim()}` : feed.evening.type === 'holiday' ? '휴일 약국·응급실 찾기' : feed.evening.title;
-  const facts = noon ? [feed.noon.warn, feed.noon.mix] : feed.evening.facts;
-  const source = noon || feed.evening.type === 'ingredient' ? '출처: 식품의약품안전처 e약은요' : '출처: 공공데이터포털 약국·응급실 자료';
-  const tags = noon ? '#약정보 #약주의' : feed.evening.type === 'holiday' ? '#휴일약국 #응급실' : '#약성분 #약정보';
-  const base = [hook, ...facts.filter(Boolean), source, item.pageUrl, tags];
-  while ([...base.join('\n')].length > 250 && base.length > 4) base.splice(base.length - 3, 1);
-  const text = base.join('\n');
+  // Same tone as the morning post: emoji hook, short ✔/⚠ facts (dropped if they'd need a cut), source, link, tags.
+  const fit = (t: string) => t && t.length <= 60 ? t : '';
+  const ingredientName = feed.evening.title.replace(/^성분 하나 알기:\s*/, '');
+  const hook = noon ? `⚠️ ${feed.noon.name.split('(')[0].trim()}, 이건 꼭 조심하세요` : feed.evening.type === 'holiday' ? '💊 휴일에 문 연 약국, 바로 찾기' : `💊 ${ingredientName}, 어떤 약에 들어 있을까?`;
+  const facts = noon ? [fit(feed.noon.warn) && `⚠ 주의: ${fit(feed.noon.warn)}`, fit(feed.noon.mix) && `🚫 같이 먹으면 안 돼요: ${fit(feed.noon.mix)}`] : feed.evening.type === 'holiday' ? ['✔ 지역별 휴일 약국·응급실 한 번에', '⚠ 방문 전 전화로 영업 여부 확인', '🚑 응급 상황은 119'] : [feed.evening.facts[0] && `✔ ${feed.evening.facts[0].replace(`${ingredientName} 성분을 포함한 제품`, '이 성분이 든 약:')}`, fit(feed.evening.facts[1] ?? '') && `⚠ 주의: ${fit(feed.evening.facts[1] ?? '')}`];
+  const shown = facts.filter((x): x is string => !!x);
+  if (shown.length < 2) shown.push('👉 자세한 주의사항은 사진에서 확인하세요');
+  const source = noon || feed.evening.type === 'ingredient' ? '식약처 공식 자료 기준 · 복용 전 약사와 상의' : '공공데이터포털 약국·응급실 자료 기준';
+  const tags = noon ? '#약정보 #약주의 #생활건강' : feed.evening.type === 'holiday' ? '#휴일약국 #응급실 #생활건강' : '#약성분 #약정보 #생활건강';
+  const text = [hook, ...shown, source, item.pageUrl, tags].join('\n');
   return [...text].length <= 250 ? { text, images } : null;
 }
 export type DrugFeed = { date: string; item: { itemSeq: string; name: string; ingredient: string; hook?: string; when?: string; how?: string; warn?: string; pageUrl: string; cardUrl: string; cards?: string[]; cardsJpg?: string[]; affiliate?: Affiliate; prescription?: boolean } | null };
