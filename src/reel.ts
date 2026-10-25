@@ -4,6 +4,7 @@ import {put,del} from '@vercel/blob';
 import {composeHealth,composeDaily,composeInstagramHealth,toInstagram,type DailyFeed} from './compose.js';
 import {alreadyPosted} from './threads.js';
 import {alreadyPostedInstagram} from './instagram.js';
+import {loadPlanned} from './planned.js';
 import {quizFromMorning,quizFromCaution,quizFromIngredient,type Quiz} from '../reels/src/quiz.js';
 
 export type Slot = 'morning' | 'noon' | 'evening';
@@ -109,6 +110,11 @@ async function pick(date: string, out: string) {
   const feed = await res.json() as DailyFeed;
   if (feed.date !== date) throw new Error(`피드 날짜 ${feed.date} ≠ ${date}`);
   const heads = expectedHeads(feed,date);
+  // Prepared posts (content/<date>/<slot>/post.json) are what actually went up, including any hand edits; skipped slots never posted.
+  for (const slot of SLOTS) {
+    const planned = await loadPlanned(process.cwd(),date,slot);
+    if (planned) heads[slot] = planned.status === 'skip' ? {threads:null,instagram:null} : {threads:planned.threads ? head(planned.threads.text) : null, instagram:planned.instagram ? head(planned.instagram.text) : null};
+  }
   const total: Record<Slot,number> = {morning:0,noon:0,evening:0};
   const env = process.env;
   const platforms = [
