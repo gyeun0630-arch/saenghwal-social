@@ -2,8 +2,8 @@ name: Threads posts
 on:
   schedule:
     - cron: '0 23 * * *' # 08:00 KST (Threads + Instagram)
-    - cron: '30 3 * * *' # 12:30 KST
-    - cron: '0 11 * * *' # 20:00 KST
+    - cron: '0 3 * * *' # 12:00 KST
+    - cron: '0 10 * * *' # 19:00 KST
   workflow_dispatch:
     inputs:
       kind:
@@ -30,8 +30,8 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
         run: |
           if [ -n "$INPUT_KIND" ]; then kind="$INPUT_KIND";
-          elif [ "$SCHEDULE" = '30 3 * * *' ]; then kind=health-noon;
-          elif [ "$SCHEDULE" = '0 11 * * *' ]; then kind=health-evening;
+          elif [ "$SCHEDULE" = '0 3 * * *' ]; then kind=health-noon;
+          elif [ "$SCHEDULE" = '0 10 * * *' ]; then kind=health-evening;
           else kind=health-daily; fi
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
       - name: Scheduled or manual post
