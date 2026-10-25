@@ -3,6 +3,10 @@
 const targets = [
   { name: 'Threads(건강)', token: process.env.THREADS_HEALTH_ACCESS_TOKEN, url: 'https://graph.threads.net/refresh_access_token', grant: 'th_refresh_token', secret: 'THREADS_HEALTH_ACCESS_TOKEN' },
   { name: 'Threads', token: process.env.THREADS_ACCESS_TOKEN, url: 'https://graph.threads.net/refresh_access_token', grant: 'th_refresh_token', secret: 'THREADS_ACCESS_TOKEN' },
+  { name: 'Threads(청약)', token: process.env.THREADS_CHEONGYAK_ACCESS_TOKEN, url: 'https://graph.threads.net/refresh_access_token', grant: 'th_refresh_token', secret: 'THREADS_CHEONGYAK_ACCESS_TOKEN' },
+  { name: 'Instagram(청약)', token: process.env.INSTAGRAM_CHEONGYAK_ACCESS_TOKEN, url: 'https://graph.instagram.com/refresh_access_token', grant: 'ig_refresh_token', secret: 'INSTAGRAM_CHEONGYAK_ACCESS_TOKEN' },
+  { name: 'Threads(지원)', token: process.env.THREADS_JIWON_ACCESS_TOKEN, url: 'https://graph.threads.net/refresh_access_token', grant: 'th_refresh_token', secret: 'THREADS_JIWON_ACCESS_TOKEN' },
+  { name: 'Instagram(지원)', token: process.env.INSTAGRAM_JIWON_ACCESS_TOKEN, url: 'https://graph.instagram.com/refresh_access_token', grant: 'ig_refresh_token', secret: 'INSTAGRAM_JIWON_ACCESS_TOKEN' },
   { name: 'Instagram(건강)', token: process.env.INSTAGRAM_HEALTH_ACCESS_TOKEN, url: 'https://graph.instagram.com/refresh_access_token', grant: 'ig_refresh_token', secret: 'INSTAGRAM_HEALTH_ACCESS_TOKEN' },
 ].filter(t => t.token);
 if (targets.length === 0) throw new Error('확인할 토큰이 없습니다. GitHub Secrets를 확인하세요.');
