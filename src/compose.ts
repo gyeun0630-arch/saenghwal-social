@@ -1,13 +1,13 @@
 export type Kind = 'cheongyak-weekly' | 'jiwon-deadlines' | 'yakguk-holiday' | 'health-daily' | 'health-noon' | 'health-evening' | 'ig-health-daily';
-export type DailyFeed = { date: string; morning: NonNullable<DrugFeed['item']>; noon: { itemSeq: string; name: string; warn: string; mix: string; se?: string; pageUrl: string; cardUrl: string }; evening: { type: 'ingredient' | 'holiday'; title: string; pageUrl: string; cards: string[]; facts: string[] } };
+export type DailyFeed = { date: string; morning: NonNullable<DrugFeed['item']>; noon: { itemSeq: string; name: string; warn: string; mix: string; se?: string; pageUrl: string; cardUrl: string; cards?: string[] }; evening: { type: 'ingredient' | 'holiday'; title: string; pageUrl: string; cards: string[]; facts: string[] } };
 export function composeDaily(feed: DailyFeed, today: string, kind: 'health-noon' | 'health-evening'): { text: string; images: string[] } | null {
   if (feed.date !== today) return null;
   const noon = kind === 'health-noon';
   const item = noon ? feed.noon : feed.evening;
   if (!item || !validUrl(item.pageUrl)) return null;
-  // Threads gets the exact Instagram JPEG cards (holiday cards have no JPEG route and stay PNG).
-  const images = (noon ? [feed.noon.cardUrl] : feed.evening.cards).map(jpg);
-  if (!images.length || images.some(url => !validUrl(url)) || (noon && images.length !== 1)) return null;
+  // Threads gets the exact Instagram JPEG cards (4-card carousels; older single cards fall back to cardUrl).
+  const images = (noon ? (feed.noon.cards?.length ? feed.noon.cards : [feed.noon.cardUrl]) : feed.evening.cards).map(jpg);
+  if (!images.length || images.some(url => !validUrl(url))) return null;
   // Information-first like the morning post: emoji hook, full official sentences (already trimmed at sentence/clause ends, never "…").
   const ingredientName = feed.evening.title.replace(/^성분 하나 알기:\s*/, '');
   const hook = noon ? `⚠️ ${feed.noon.name.split('(')[0].trim()}, 이건 꼭 조심하세요` : feed.evening.type === 'holiday' ? '💊 휴일에 문 연 약국, 바로 찾기' : `💊 ${ingredientName}, 어떤 약에 들어 있을까?`;
@@ -65,7 +65,9 @@ function fitLines(head: string, facts: (string | false | undefined)[], tail: str
   while ([...build()].length > 500 && kept.length > 1) kept.splice(kept.findIndex(x => x.length === Math.max(...kept.map(k => k.length))), 1);
   return kept.length && [...build()].length <= 500 ? build() : null;
 }
-const jpg = (url: string) => /\/card\/holiday\//.test(url) ? url : url.replace('/card/', '/card-jpg/');
+// The legacy single holiday card (/card/holiday/<date>) has no JPEG route; the 4-card one (/card/holiday/<date>/<n>) does.
+const singleHoliday = (url: string) => /\/card(-jpg)?\/holiday\/[^/]+$/.test(url);
+const jpg = (url: string) => singleHoliday(url) ? url : url.replace('/card/', '/card-jpg/');
 function finish(head: string, lines: string[], url: string, tag: string): string | null {
   if (!validUrl(url)) return null;
   let body = `${head}\n${lines.join('\n')}\n${note}\n${url}\n${tag}`;
@@ -97,7 +99,7 @@ export function composeYakguk(feed: YakgukFeed, today: string): string | null {
 // and PNG cards switch to their JPEG routes (Instagram accepts JPEG only). Holiday cards have no JPEG route → null.
 export function toInstagram(post: {text:string;images:string[]}, pageUrl: string): {text:string;images:string[]} | null {
   const images = post.images.map(url => url.replace('/card/', '/card-jpg/'));
-  if (!images.length || images.length > 10 || images.some(url => !url.includes('/card-jpg/') || /\/card-jpg\/holiday\//.test(url))) return null;
+  if (!images.length || images.length > 10 || images.some(url => !url.includes('/card-jpg/') || singleHoliday(url))) return null;
   const lines = post.text.split('\n').map(line => line === pageUrl ? '📍 더 많은 약 정보·문 연 약국: 프로필 링크' : line);
   const tags = lines.pop() ?? '';
   return { text: [...lines, '', '💊 저장해 두고 필요할 때 꺼내 보세요', `${tags} #건강정보 #상비약`].join('\n'), images };
