@@ -1,6 +1,6 @@
-import {composeCheongyak,composeJiwon,composeYakguk,composeHealth,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
+import {composeCheongyak,composeJiwon,composeYakguk,composeHealth,composeDaily,type DailyFeed,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
 import {publish} from './threads.js';
-const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://yakguk.saenghwal.kr/feed/holidays.json','health-daily':'https://yakguk.saenghwal.kr/feed/drug-of-day.json'};
+const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://yakguk.saenghwal.kr/feed/holidays.json','health-daily':'https://yakguk.saenghwal.kr/feed/drug-of-day.json','health-noon':'https://yakguk.saenghwal.kr/feed/daily.json','health-evening':'https://yakguk.saenghwal.kr/feed/daily.json'};
 const action = process.argv[2];
 const kind = process.argv.slice(3).find(x => x.startsWith('--kind='))?.slice(7) as Kind | undefined;
 if ((action !== 'draft' && action !== 'post') || !kind || !(kind in feeds)) throw new Error('사용법: npm run draft|post -- --kind=<kind>');
@@ -8,14 +8,14 @@ if (action === 'post' && process.env.POST_ENABLED !== '1') { console.log('POST_E
 const response = await fetch(feeds[kind]);
 if (!response.ok) throw new Error(`피드 HTTP ${response.status}`);
 const data: unknown = await response.json();
-if (!data || typeof data !== 'object' || (kind === 'health-daily' ? !('item' in data) : !('items' in data) || !Array.isArray(data.items))) throw new Error('피드 형식 오류');
+if (!data || typeof data !== 'object' || (kind === 'health-daily' ? !('item' in data) : kind === 'health-noon' || kind === 'health-evening' ? !('noon' in data) || !('evening' in data) : !('items' in data) || !Array.isArray(data.items))) throw new Error('피드 형식 오류');
 const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const post = kind === 'cheongyak-weekly' ? composeCheongyak(data as CheongyakFeed) : kind === 'jiwon-deadlines' ? composeJiwon(data as JiwonFeed) : kind === 'yakguk-holiday' ? composeYakguk(data as YakgukFeed,today) : composeHealth(data as DrugFeed,today,undefined,process.env.COUPANG_ENABLED === '1');
+const post = kind === 'cheongyak-weekly' ? composeCheongyak(data as CheongyakFeed) : kind === 'jiwon-deadlines' ? composeJiwon(data as JiwonFeed) : kind === 'yakguk-holiday' ? composeYakguk(data as YakgukFeed,today) : kind === 'health-noon' || kind === 'health-evening' ? composeDaily(data as DailyFeed,today,kind) : composeHealth(data as DrugFeed,today,undefined,process.env.COUPANG_ENABLED === '1');
 if (!post) { console.log('게시할 항목이 없습니다.'); process.exit(0); }
 const payload = typeof post === 'string' ? {text:post,images:[]} : post;
 if (action === 'draft') console.log([payload.text,...payload.images].join('\n'));
 else {
-  const prefix = kind === 'health-daily' ? 'THREADS_HEALTH' : 'THREADS';
+  const prefix = kind.startsWith('health-') ? 'THREADS_HEALTH' : 'THREADS';
   const userId = process.env[`${prefix}_USER_ID`] ?? '';
   const token = process.env[`${prefix}_ACCESS_TOKEN`] ?? '';
   if (!userId || !token) { console.log(`${prefix} 계정 설정이 없어 발행하지 않았습니다.`); process.exit(0); }

@@ -2,13 +2,15 @@ name: Threads posts
 on:
   schedule:
     - cron: '0 23 * * *' # 08:00 KST
+    - cron: '30 3 * * *' # 12:30 KST
+    - cron: '0 11 * * *' # 20:00 KST
   workflow_dispatch:
     inputs:
       kind:
         description: 'Post kind'
         required: true
         type: choice
-        options: [health-daily, cheongyak-weekly, jiwon-deadlines, yakguk-holiday]
+        options: [health-daily, health-noon, health-evening, cheongyak-weekly, jiwon-deadlines, yakguk-holiday]
 permissions:
   contents: read
 jobs:
@@ -25,7 +27,13 @@ jobs:
         id: select
         env:
           INPUT_KIND: ${{ inputs.kind }}
-        run: echo "kind=${INPUT_KIND:-health-daily}" >> "$GITHUB_OUTPUT"
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          if [ -n "$INPUT_KIND" ]; then kind="$INPUT_KIND";
+          elif [ "$SCHEDULE" = '30 3 * * *' ]; then kind=health-noon;
+          elif [ "$SCHEDULE" = '0 11 * * *' ]; then kind=health-evening;
+          else kind=health-daily; fi
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
       - name: Scheduled or manual post
         env:
           POST_ENABLED: ${{ vars.POST_ENABLED }}

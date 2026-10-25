@@ -1,4 +1,21 @@
-export type Kind = 'cheongyak-weekly' | 'jiwon-deadlines' | 'yakguk-holiday' | 'health-daily';
+export type Kind = 'cheongyak-weekly' | 'jiwon-deadlines' | 'yakguk-holiday' | 'health-daily' | 'health-noon' | 'health-evening';
+export type DailyFeed = { date: string; morning: NonNullable<DrugFeed['item']>; noon: { itemSeq: string; name: string; warn: string; mix: string; pageUrl: string; cardUrl: string }; evening: { type: 'ingredient' | 'holiday'; title: string; pageUrl: string; cards: string[]; facts: string[] } };
+export function composeDaily(feed: DailyFeed, today: string, kind: 'health-noon' | 'health-evening'): { text: string; images: string[] } | null {
+  if (feed.date !== today) return null;
+  const noon = kind === 'health-noon';
+  const item = noon ? feed.noon : feed.evening;
+  if (!item || !validUrl(item.pageUrl)) return null;
+  const images = noon ? [feed.noon.cardUrl] : feed.evening.cards;
+  if (!images.length || images.some(url => !validUrl(url)) || (noon && images.length !== 1)) return null;
+  const hook = noon ? `이 약은 꼭 조심: ${feed.noon.name.split('(')[0].trim()}` : feed.evening.type === 'holiday' ? '휴일 약국·응급실 찾기' : feed.evening.title;
+  const facts = noon ? [feed.noon.warn, feed.noon.mix] : feed.evening.facts;
+  const source = noon || feed.evening.type === 'ingredient' ? '출처: 식품의약품안전처 e약은요' : '출처: 공공데이터포털 약국·응급실 자료';
+  const tags = noon ? '#약정보 #약주의' : feed.evening.type === 'holiday' ? '#휴일약국 #응급실' : '#약성분 #약정보';
+  const base = [hook, ...facts.filter(Boolean), source, item.pageUrl, tags];
+  while ([...base.join('\n')].length > 250 && base.length > 4) base.splice(base.length - 3, 1);
+  const text = base.join('\n');
+  return [...text].length <= 250 ? { text, images } : null;
+}
 export type DrugFeed = { date: string; item: { itemSeq: string; name: string; ingredient: string; when?: string; how?: string; warn?: string; pageUrl: string; cardUrl: string; cards?: string[]; affiliate?: Affiliate; prescription?: boolean } | null };
 export type Affiliate = { url: string; prescription?: boolean };
 export const affiliateDisclosure = '이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.';
