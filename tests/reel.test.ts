@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
+import {expectedHeads,matchPosts,choose,reelCaption} from '../src/reel.js';
+import type {DailyFeed} from '../src/compose.js';
+const feed = JSON.parse(readFileSync(new URL('./fixtures/daily-2026-10-25.json', import.meta.url),'utf8')) as DailyFeed;
+const date = '2026-10-25';
+test('rebuilds each slot first line for both platforms',()=>{const h=expectedHeads(feed,date);for(const s of ['morning','noon','evening'] as const){assert.ok(h[s].threads);assert.ok(h[s].instagram);}assert.notEqual(h.morning.threads,h.noon.threads);});
+test('matches posts of that KST day only, summing re-runs',()=>{const h=expectedHeads(feed,date).noon.threads!;const ids=matchPosts([{id:'a',text:`${h}\n본문`,timestamp:'2026-10-25T03:05:00+0000'},{id:'b',text:h,timestamp:'2026-10-25T03:40:00+0000'},{id:'c',text:h,timestamp:'2026-10-25T15:30:00+0000'},{id:'d',text:'다른 글',timestamp:'2026-10-25T03:05:00+0000'}],{morning:null,noon:h,evening:null},date);assert.deepEqual(ids,{morning:[],noon:['a','b'],evening:[]});});
+test('picks the most viewed slot; a holiday evening falls through; ties go earlier',()=>{assert.equal(choose({morning:5,noon:9,evening:2},feed)!.slot,'noon');const holiday={...feed,evening:{...feed.evening,type:'holiday' as const}};assert.equal(choose({morning:5,noon:1,evening:99},holiday)!.slot,'morning');assert.equal(choose({morning:0,noon:0,evening:0},feed)!.slot,'morning');});
+test('captions fit Threads and keep the link off Instagram',()=>{const c=reelCaption(choose({morning:1,noon:0,evening:0},feed)!.quiz,feed.morning.pageUrl);assert.ok([...c.threads].length<=500);assert.equal((c.threads.match(/https:\/\//g)||[]).length,1);assert.equal((c.instagram.match(/https:\/\//g)||[]).length,0);});

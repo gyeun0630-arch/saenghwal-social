@@ -1,0 +1,10 @@
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+const rate=44100;const dir=join(process.cwd(),'public','sfx');mkdirSync(dir,{recursive:true});
+const write=(name:string,seconds:number,fn:(t:number,i:number)=>number)=>{const n=Math.round(seconds*rate),b=Buffer.alloc(44+n*2);b.write('RIFF',0);b.writeUInt32LE(36+n*2,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*2,40);for(let i=0;i<n;i++)b.writeInt16LE(Math.max(-32767,Math.min(32767,Math.round(fn(i/rate,i)*32767))),44+i*2);writeFileSync(join(dir,name+'.wav'),b)};
+const noise=(i:number)=>{let x=(i*1664525+1013904223)>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;return (x/2147483648)-1};
+write('tick',.11,(t,i)=>(noise(i)*.25+Math.sin(2*Math.PI*1300*t)*.12)*Math.exp(-55*t));
+write('ding',.8,t=>(Math.sin(2*Math.PI*880*t)+.6*Math.sin(2*Math.PI*1320*t))*Math.exp(-5*t)*.24);
+write('buzzer',.55,t=>Math.sign(Math.sin(2*Math.PI*135*t))*(.19+.05*Math.sin(2*Math.PI*13*t))*Math.min(1,t*30)*Math.min(1,(.55-t)*15));
+write('whoosh',.65,(t,i)=>noise(i)*.25*Math.sin(Math.PI*t/.65)*Math.sin(2*Math.PI*(80+800*t)*t));
+write('loop',12,(t,i)=>{const beat=t%0.5,kick=Math.sin(2*Math.PI*(85-45*Math.min(1,beat*12))*beat)*Math.exp(-26*beat)*.32;const eighth=t%.25,hat=noise(i)*Math.exp(-95*eighth)*.065;const notes=[55,55,65.41,73.42,55,82.41,73.42,65.41],bar=Math.floor(t*2)%8,bass=Math.sin(2*Math.PI*notes[bar]*t)*Math.exp(-5*(t%.5))*.11;return kick+hat+bass});

@@ -1,0 +1,58 @@
+name: Daily reel
+on:
+  schedule:
+    - cron: '0 12 * * *' # 21:00 KST: yesterday's most viewed health post as a quiz reel
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Source day (YYYY-MM-DD, default yesterday KST)'
+        required: false
+permissions:
+  contents: read
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            reels/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: reels
+      - name: Pick yesterday's most viewed post
+        env:
+          INPUT_DATE: ${{ inputs.date }}
+          THREADS_HEALTH_USER_ID: ${{ secrets.THREADS_HEALTH_USER_ID }}
+          THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
+          INSTAGRAM_HEALTH_USER_ID: ${{ secrets.INSTAGRAM_HEALTH_USER_ID }}
+          INSTAGRAM_HEALTH_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_HEALTH_ACCESS_TOKEN }}
+        run: npx tsx src/reel.ts pick ${INPUT_DATE:+--date=$INPUT_DATE}
+      - name: Render
+        working-directory: reels
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+        run: npx tsx scripts/render.ts --input=out/pick.json --out=out/reel.mp4
+      # Always kept for 7 days so the reel can be watched before (or instead of) publishing.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reel
+          path: |
+            reels/out/reel.mp4
+            reels/out/pick.json
+          retention-days: 7
+      - name: Publish to Threads and Instagram
+        env:
+          REELS_ENABLED: ${{ vars.REELS_ENABLED }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          THREADS_HEALTH_USER_ID: ${{ secrets.THREADS_HEALTH_USER_ID }}
+          THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
+          INSTAGRAM_HEALTH_USER_ID: ${{ secrets.INSTAGRAM_HEALTH_USER_ID }}
+          INSTAGRAM_HEALTH_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_HEALTH_ACCESS_TOKEN }}
+        run: npx tsx src/reel.ts post --file=reels/out/reel.mp4
