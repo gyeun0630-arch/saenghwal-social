@@ -1,7 +1,7 @@
 // Prepares each day's three health posts ahead of time for evening review:
 //   content/<date>/<slot>/post.json  → what the scheduled job uploads (committed)
 //   ../생활건강_업로드예약/<date>/…     → phone-friendly preview (card JPGs + captions) in OneDrive
-// Usage: npm run plan -- [--from=YYYY-MM-DD] [--days=7]
+// Usage: npm run plan -- [--from=YYYY-MM-DD] [--days=7] [--force=true]
 import {mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -71,7 +71,8 @@ async function writeSchedule() {
     if (!res.ok) { console.log(`${date}: 피드 HTTP ${res.status} — 건너뜀`); continue; }
     for (const post of build(await res.json() as DailyFeed,date)) {
       const file = contentPath(root,date,post.slot);
-      if (existsSync(file) && (JSON.parse(await readFile(file,'utf8')) as PlannedPost).status === 'skip') post.status = 'skip';
+      // An existing post may carry the user's edits or a skip; keep it unless --force=true.
+      if (existsSync(file) && args.force !== 'true') { await writePreview(JSON.parse(await readFile(file,'utf8')) as PlannedPost); continue; }
       await mkdir(join(file,'..'),{recursive:true});
       await writeFile(file,JSON.stringify(post,null,2)+'\n');
       await writePreview(post);
