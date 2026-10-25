@@ -16,7 +16,7 @@ export function composeDaily(feed: DailyFeed, today: string, kind: 'health-noon'
   const text = base.join('\n');
   return [...text].length <= 250 ? { text, images } : null;
 }
-export type DrugFeed = { date: string; item: { itemSeq: string; name: string; ingredient: string; when?: string; how?: string; warn?: string; pageUrl: string; cardUrl: string; cards?: string[]; affiliate?: Affiliate; prescription?: boolean } | null };
+export type DrugFeed = { date: string; item: { itemSeq: string; name: string; ingredient: string; hook?: string; when?: string; how?: string; warn?: string; pageUrl: string; cardUrl: string; cards?: string[]; affiliate?: Affiliate; prescription?: boolean } | null };
 export type Affiliate = { url: string; prescription?: boolean };
 export const affiliateDisclosure = '이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.';
 export type CheongyakFeed = { weekStart: string; weekEnd: string; items: { name: string; region: string; receiptStart: string; receiptEnd: string; winnerDate: string; url: string }[] };
@@ -39,7 +39,7 @@ export function composeHealth(feed: DrugFeed, today: string, affiliate?: Affilia
   if (facts.length < 3) facts.push('👉 복용법·주의사항은 사진에서 확인하세요');
   const topical = /(크림|연고|겔|파스|플라스타|카타플라스마|스프레이|점안|거즈|패치)/.test(item.name);
   const ingredient = item.ingredient?.trim() && item.ingredient.trim() !== '-' ? [`성분 ${item.ingredient.trim()}`] : [];
-  const lines = [`💊 ${name}, 언제·어떻게 ${topical ? '쓸까' : '먹을까'}?`, ...ingredient, ...facts, '식약처 공식 자료 기준 · 복용 전 약사와 상의', item.pageUrl];
+  const lines = [item.hook?.trim() ? `💊 ${item.hook.trim()}` : `💊 ${name}, 언제·어떻게 ${topical ? '쓸까' : '먹을까'}?`, ...ingredient, ...facts, '식약처 공식 자료 기준 · 복용 전 약사와 상의', item.pageUrl];
   const link = affiliate ?? item.affiliate;
   if (coupangEnabled && link && item.prescription === false && !link.prescription && validUrl(link.url) && link.url !== item.pageUrl) lines.push(link.url, affiliateDisclosure);
   lines.push('#약정보 #생활건강');
