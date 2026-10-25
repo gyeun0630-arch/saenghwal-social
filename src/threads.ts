@@ -52,7 +52,7 @@ export async function publish(post: string | ThreadPost, userId: string, token: 
   await ready(fetcher,containerId,token);
   // Publishing is never retried: an ambiguous response could otherwise duplicate a post.
   const response = await fetcher(`${base}/${encodeURIComponent(userId)}/threads_publish`, {method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({creation_id:containerId})}).catch(() => {throw new Error('Threads 발행 결과 불명확: 계정에서 확인하세요');});
-  if (!response.ok) throw new Error(`Threads 발행 HTTP ${response.status}: 계정에서 확인하세요`);
+  if (!response.ok) { const detail = await response.json().then((j: {error?: {message?: string; error_user_msg?: string}}) => j.error?.error_user_msg ?? j.error?.message ?? "", () => ""); throw new Error(`Threads 발행 HTTP ${response.status} ${detail}: 계정에서 확인하세요`); }
   const json = await response.json() as {id?:unknown};
   if (typeof json.id !== 'string') throw new Error('Threads 발행 ID가 없습니다: 계정에서 확인하세요');
   return json.id;
