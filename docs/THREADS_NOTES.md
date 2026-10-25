@@ -11,3 +11,11 @@
 - [캐러셀 예제](https://www.postman.com/meta/threads/documentation/dht3nzz/threads-api?entity=request-34203612-ee0a2365-9d95-4cbe-8087-1cfb04d38c05)는 각 이미지를 `is_carousel_item=true`로 먼저 만들고, `media_type=CAROUSEL`, 쉼표로 구분한 `children` ID(2~20개), `text`로 부모 컨테이너를 만든 다음 부모 ID를 발행한다.
 - Meta 공식 [상태 확인 예제](https://www.postman.com/meta/threads/request/34203612-72c20362-5b0c-4f14-b9cd-4315ff91cd85)는 `GET /{container-id}?fields=id,status,error_message`를 사용한다. `FINISHED`일 때 발행하고 `ERROR`·`EXPIRED`에서는 중단한다. 구현은 자식과 부모 모두 상태를 지수 백오프로 확인하며 결과가 불명확한 발행 호출은 재시도하지 않는다.
 - 건강 피드 계약은 이미지 URL과 약명·성분만 제공한다. 게시 문안의 두 항목은 그 필드만 그대로 사용하며 카드 본문의 효능·복용 정보를 추출하거나 새 의료 주장을 만들지 않는다.
+
+## Instagram API with Instagram Login (2026-10-25)
+
+- Meta의 [Instagram Login 안내](https://www.postman.com/meta/instagram/folder/1z5vxzu/instagram-api-with-instagram-login)는 전문 계정과 `instagram_business_content_publish` 권한을 요구한다. 이 구현은 `graph.instagram.com/v23.0`을 쓴다.
+- [콘텐츠 발행 안내](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/content-publishing/): 공개 JPEG URL로 `POST /{ig-user-id}/media` 이미지 컨테이너를 만든다. 여러 장이면 각 이미지에 `is_carousel_item=true`, 부모에 `media_type=CAROUSEL`, `children`, `caption`을 넣는다. `GET /{container-id}?fields=status_code`가 `FINISHED`가 된 뒤 `POST /{ig-user-id}/media_publish`에 `creation_id`를 보낸다. 캐러셀은 최대 10장이다.
+- Meta의 발행 제한 안내에는 이동 24시간당 API 게시물 100개가 제시되며 캐러셀은 게시물 하나로 센다. 제한 수치가 문서 내에서 다르게 보일 수 있으므로 실제 계정은 `/{ig-user-id}/content_publishing_limit`에서 확인한다. 현재 예약 작업은 하루 한 번이다.
+- 장기 토큰은 최대 60일이다. [토큰 갱신 안내](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login/#long-lived-tokens)의 `GET https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=...`으로 갱신한다. 월간 점검은 토큰을 출력하지 않으며, 반환 토큰이 바뀌면 GitHub Secret을 갱신해야 한다.
+- `INSTAGRAM_HEALTH_USER_ID`와 `INSTAGRAM_HEALTH_ACCESS_TOKEN`을 GitHub Secrets에 등록하고 `POST_ENABLED=1` 변수를 설정한다. 프로필 링크 안내만 캡션에 넣고 본문 URL은 넣지 않는다.

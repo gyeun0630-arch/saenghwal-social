@@ -1,6 +1,7 @@
-import {composeCheongyak,composeJiwon,composeYakguk,composeHealth,composeDaily,type DailyFeed,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
+import {composeCheongyak,composeJiwon,composeYakguk,composeHealth,composeDaily,composeInstagramHealth,type DailyFeed,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
 import {publish} from './threads.js';
-const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://health.saenghwal.kr/feed/holidays.json','health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','health-noon':'https://health.saenghwal.kr/feed/daily.json','health-evening':'https://health.saenghwal.kr/feed/daily.json'};
+import {publishInstagram} from './instagram.js';
+const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://health.saenghwal.kr/feed/holidays.json','health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','ig-health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','health-noon':'https://health.saenghwal.kr/feed/daily.json','health-evening':'https://health.saenghwal.kr/feed/daily.json'};
 const action = process.argv[2];
 const kind = process.argv.slice(3).find(x => x.startsWith('--kind='))?.slice(7) as Kind | undefined;
 if ((action !== 'draft' && action !== 'post') || !kind || !(kind in feeds)) throw new Error('사용법: npm run draft|post -- --kind=<kind>');
@@ -8,17 +9,17 @@ if (action === 'post' && process.env.POST_ENABLED !== '1') { console.log('POST_E
 const response = await fetch(feeds[kind]);
 if (!response.ok) throw new Error(`피드 HTTP ${response.status}`);
 const data: unknown = await response.json();
-if (!data || typeof data !== 'object' || (kind === 'health-daily' ? !('item' in data) : kind === 'health-noon' || kind === 'health-evening' ? !('noon' in data) || !('evening' in data) : !('items' in data) || !Array.isArray(data.items))) throw new Error('피드 형식 오류');
+if (!data || typeof data !== 'object' || (kind === 'health-daily' || kind === 'ig-health-daily' ? !('item' in data) : kind === 'health-noon' || kind === 'health-evening' ? !('noon' in data) || !('evening' in data) : !('items' in data) || !Array.isArray(data.items))) throw new Error('피드 형식 오류');
 const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const post = kind === 'cheongyak-weekly' ? composeCheongyak(data as CheongyakFeed) : kind === 'jiwon-deadlines' ? composeJiwon(data as JiwonFeed) : kind === 'yakguk-holiday' ? composeYakguk(data as YakgukFeed,today) : kind === 'health-noon' || kind === 'health-evening' ? composeDaily(data as DailyFeed,today,kind) : composeHealth(data as DrugFeed,today,undefined,process.env.COUPANG_ENABLED === '1');
+const post = kind === 'cheongyak-weekly' ? composeCheongyak(data as CheongyakFeed) : kind === 'jiwon-deadlines' ? composeJiwon(data as JiwonFeed) : kind === 'yakguk-holiday' ? composeYakguk(data as YakgukFeed,today) : kind === 'health-noon' || kind === 'health-evening' ? composeDaily(data as DailyFeed,today,kind) : kind === 'ig-health-daily' ? composeInstagramHealth(data as DrugFeed,today) : composeHealth(data as DrugFeed,today,undefined,process.env.COUPANG_ENABLED === '1');
 if (!post) { console.log('게시할 항목이 없습니다.'); process.exit(0); }
 const payload = typeof post === 'string' ? {text:post,images:[]} : post;
 if (action === 'draft') console.log([payload.text,...payload.images].join('\n'));
 else {
-  const prefix = kind.startsWith('health-') ? 'THREADS_HEALTH' : 'THREADS';
+  const prefix = kind === 'ig-health-daily' ? 'INSTAGRAM_HEALTH' : kind.startsWith('health-') ? 'THREADS_HEALTH' : 'THREADS';
   const userId = process.env[`${prefix}_USER_ID`] ?? '';
   const token = process.env[`${prefix}_ACCESS_TOKEN`] ?? '';
   if (!userId || !token) { console.log(`${prefix} 계정 설정이 없어 발행하지 않았습니다.`); process.exit(0); }
-  const id = await publish(payload,userId,token);
+  const id = kind === 'ig-health-daily' ? await publishInstagram({text:payload.text,images:payload.images},userId,token) : await publish(payload,userId,token);
   console.log(`발행 완료: ${id}`);
 }

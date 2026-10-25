@@ -1,4 +1,4 @@
-export type Kind = 'cheongyak-weekly' | 'jiwon-deadlines' | 'yakguk-holiday' | 'health-daily' | 'health-noon' | 'health-evening';
+export type Kind = 'cheongyak-weekly' | 'jiwon-deadlines' | 'yakguk-holiday' | 'health-daily' | 'health-noon' | 'health-evening' | 'ig-health-daily';
 export type DailyFeed = { date: string; morning: NonNullable<DrugFeed['item']>; noon: { itemSeq: string; name: string; warn: string; mix: string; pageUrl: string; cardUrl: string }; evening: { type: 'ingredient' | 'holiday'; title: string; pageUrl: string; cards: string[]; facts: string[] } };
 export function composeDaily(feed: DailyFeed, today: string, kind: 'health-noon' | 'health-evening'): { text: string; images: string[] } | null {
   if (feed.date !== today) return null;
@@ -16,7 +16,15 @@ export function composeDaily(feed: DailyFeed, today: string, kind: 'health-noon'
   const text = base.join('\n');
   return [...text].length <= 250 ? { text, images } : null;
 }
-export type DrugFeed = { date: string; item: { itemSeq: string; name: string; ingredient: string; hook?: string; when?: string; how?: string; warn?: string; pageUrl: string; cardUrl: string; cards?: string[]; affiliate?: Affiliate; prescription?: boolean } | null };
+export type DrugFeed = { date: string; item: { itemSeq: string; name: string; ingredient: string; hook?: string; when?: string; how?: string; warn?: string; pageUrl: string; cardUrl: string; cards?: string[]; cardsJpg?: string[]; affiliate?: Affiliate; prescription?: boolean } | null };
+export function composeInstagramHealth(feed: DrugFeed, today: string): {text:string;images:string[]} | null {
+  const item = feed.item;
+  const thread = composeHealth(feed, today);
+  if (!item || !thread || !item.cardsJpg?.length || item.cardsJpg.length > 10 || item.cardsJpg.some(url => !validUrl(url))) return null;
+  const lines = thread.text.split('\n');
+  const body = lines.slice(0, lines.findIndex(line => line.includes(item.pageUrl)) - 1).filter(line => !line.startsWith('성분 '));
+  return { text: [...body, '', '💊 저장해 두고 필요할 때 꺼내 보세요', '📍 더 많은 약 정보·문 연 약국: 프로필 링크', ['#약정보', '#상비약', '#건강정보', '#오늘의약', '#생활건강', ...(item.ingredient && item.ingredient !== '-' ? [`#${item.ingredient.replace(/[^가-힣A-Za-z0-9]/g, '')}`] : [])].join(' ')].join('\n'), images: item.cardsJpg };
+}
 export type Affiliate = { url: string; prescription?: boolean };
 export const affiliateDisclosure = '이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.';
 export type CheongyakFeed = { weekStart: string; weekEnd: string; items: { name: string; region: string; receiptStart: string; receiptEnd: string; winnerDate: string; url: string }[] };
