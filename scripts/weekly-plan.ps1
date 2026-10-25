@@ -1,6 +1,7 @@
-# Saturday 09:00 KST (Windows Task Scheduler "생활건강 주간 카드 예약"): prepare the next 8 days of posts,
+﻿# Saturday 09:00 KST (Windows Task Scheduler "생활건강 주간 카드 예약"): prepare the next 8 days of posts,
 # refresh the OneDrive preview folder, and push content/ so the scheduled uploads use it.
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 Set-Location $PSScriptRoot\..
 $log = Join-Path $PSScriptRoot '..\..\생활건강_업로드예약\주간생성_기록.txt'
 "$(Get-Date -Format 'yyyy-MM-dd HH:mm') 시작" | Out-File $log -Append -Encoding utf8
