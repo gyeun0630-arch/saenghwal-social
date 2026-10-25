@@ -1,0 +1,59 @@
+const base = 'https://graph.threads.net/v1.0';
+export type Fetcher = typeof fetch;
+export type ThreadPost = { text: string; images?: string[] };
+const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function create(fetcher: Fetcher, url: string, token: string, params: URLSearchParams): Promise<string> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let response: Response;
+    try { response = await fetcher(url, {method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/x-www-form-urlencoded'},body:params}); }
+    catch { if (attempt === 2) throw new Error('Threads 네트워크 요청 실패'); await pause(500 * 2 ** attempt); continue; }
+    if (response.ok) {
+      const json = await response.json() as {id?:unknown};
+      if (typeof json.id !== 'string') throw new Error('Threads 응답에 ID가 없습니다');
+      return json.id;
+    }
+    if (![429,500,502,503,504].includes(response.status) || attempt === 2) throw new Error(`Threads API HTTP ${response.status}`);
+    await pause(500 * 2 ** attempt);
+  }
+  throw new Error('Threads 요청 실패');
+}
+
+async function ready(fetcher: Fetcher, containerId: string, token: string): Promise<void> {
+  for (let attempt = 0; attempt < 7; attempt++) {
+    const response = await fetcher(`${base}/${encodeURIComponent(containerId)}?fields=id,status,error_message`, {headers:{Authorization:`Bearer ${token}`}});
+    if (!response.ok) throw new Error(`Threads 상태 HTTP ${response.status}`);
+    const data = await response.json() as {status?:unknown;status_code?:unknown};
+    const status = data.status ?? data.status_code;
+    if (status === 'FINISHED') return;
+    if (status === 'ERROR' || status === 'EXPIRED' || status === 'PUBLISHED') throw new Error(`Threads 컨테이너 상태: ${status}`);
+    if (status !== 'IN_PROGRESS') throw new Error('Threads 컨테이너 상태 응답 오류');
+    if (attempt < 6) await pause(Math.min(500 * 2 ** attempt, 8000));
+  }
+  throw new Error('Threads 컨테이너 준비 시간 초과');
+}
+
+export async function publish(post: string | ThreadPost, userId: string, token: string, fetcher: Fetcher = fetch): Promise<string> {
+  const {text, images = []} = typeof post === 'string' ? {text:post,images:[]} : post;
+  if (!userId || !token || !text || [...text].length > 500 || images.length > 20 || images.some(x => !/^https:\/\/[^\s]+$/.test(x))) throw new Error('Threads 입력값 오류');
+  const url = `${base}/${encodeURIComponent(userId)}/threads`;
+  let containerId: string;
+  if (images.length > 1) {
+    const children: string[] = [];
+    for (const image of images) {
+      const child = await create(fetcher,url,token,new URLSearchParams({media_type:'IMAGE',image_url:image,is_carousel_item:'true'}));
+      await ready(fetcher,child,token);
+      children.push(child);
+    }
+    containerId = await create(fetcher,url,token,new URLSearchParams({media_type:'CAROUSEL',children:children.join(','),text}));
+  } else {
+    containerId = await create(fetcher,url,token,new URLSearchParams(images.length ? {media_type:'IMAGE',image_url:images[0],text} : {media_type:'TEXT',text}));
+  }
+  await ready(fetcher,containerId,token);
+  // Publishing is never retried: an ambiguous response could otherwise duplicate a post.
+  const response = await fetcher(`${base}/${encodeURIComponent(userId)}/threads_publish`, {method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({creation_id:containerId})}).catch(() => {throw new Error('Threads 발행 결과 불명확: 계정에서 확인하세요');});
+  if (!response.ok) throw new Error(`Threads 발행 HTTP ${response.status}: 계정에서 확인하세요`);
+  const json = await response.json() as {id?:unknown};
+  if (typeof json.id !== 'string') throw new Error('Threads 발행 ID가 없습니다: 계정에서 확인하세요');
+  return json.id;
+}

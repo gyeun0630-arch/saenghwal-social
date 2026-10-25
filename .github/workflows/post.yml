@@ -1,0 +1,37 @@
+name: Threads posts
+on:
+  schedule:
+    - cron: '0 23 * * *' # 08:00 KST
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'Post kind'
+        required: true
+        type: choice
+        options: [health-daily, cheongyak-weekly, jiwon-deadlines, yakguk-holiday]
+permissions:
+  contents: read
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Select kind
+        id: select
+        env:
+          INPUT_KIND: ${{ inputs.kind }}
+        run: echo "kind=${INPUT_KIND:-health-daily}" >> "$GITHUB_OUTPUT"
+      - name: Scheduled or manual post
+        env:
+          POST_ENABLED: ${{ vars.POST_ENABLED }}
+          COUPANG_ENABLED: ${{ vars.COUPANG_ENABLED }}
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          THREADS_HEALTH_USER_ID: ${{ secrets.THREADS_HEALTH_USER_ID }}
+          THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
+        run: npm run post -- --kind=${{ steps.select.outputs.kind }}
