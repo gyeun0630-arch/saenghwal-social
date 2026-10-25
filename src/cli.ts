@@ -1,9 +1,9 @@
-import {toInstagram,composeCheongyak,composeJiwon,composeYakguk,composeHealth,composeDaily,composeInstagramHealth,type DailyFeed,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
+import {composeCheongyakDaily,type CheongyakDay,toInstagram,composeCheongyak,composeJiwon,composeYakguk,composeHealth,composeDaily,composeInstagramHealth,type DailyFeed,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
 import {publish,alreadyPosted} from './threads.js';
 import {publishInstagram,alreadyPostedInstagram} from './instagram.js';
-import {loadPlanned,type Slot} from './planned.js';
+import {loadPlanned,type Account,type Slot} from './planned.js';
 import {resolve} from 'node:path';
-const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://health.saenghwal.kr/feed/holidays.json','health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','ig-health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','health-noon':'https://health.saenghwal.kr/feed/daily.json','health-evening':'https://health.saenghwal.kr/feed/daily.json'};
+const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://health.saenghwal.kr/feed/holidays.json','health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','ig-health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','health-noon':'https://health.saenghwal.kr/feed/daily.json','health-evening':'https://health.saenghwal.kr/feed/daily.json','cheongyak-morning':'https://cheongyak.saenghwal.kr/feed/daily.json','cheongyak-noon':'https://cheongyak.saenghwal.kr/feed/daily.json','cheongyak-evening':'https://cheongyak.saenghwal.kr/feed/daily.json'};
 const action = process.argv[2];
 const kind = process.argv.slice(3).find(x => x.startsWith('--kind='))?.slice(7) as Kind | undefined;
 if ((action !== 'draft' && action !== 'post') || !kind || !(kind in feeds)) throw new Error('사용법: npm run draft|post -- --kind=<kind>');
@@ -12,17 +12,24 @@ const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numer
 type Target = {name:string;prefix:string;post:{text:string;images:string[]}|null;ig:boolean};
 
 // A post prepared by `npm run plan` (reviewed the evening before) wins over the live feed.
-const slots: Partial<Record<Kind,Slot>> = {'health-daily':'morning','health-noon':'noon','health-evening':'evening'};
+const slots: Partial<Record<Kind,Slot>> = {'health-daily':'morning','health-noon':'noon','health-evening':'evening','cheongyak-morning':'morning','cheongyak-noon':'noon','cheongyak-evening':'evening'};
 const slot = slots[kind];
-const planned = slot ? await loadPlanned(resolve(import.meta.dirname,'..'),today,slot) : null;
+const account: Account = kind.startsWith('cheongyak-') ? 'cheongyak' : 'health';
+const prefix = account === 'cheongyak' ? 'CHEONGYAK' : 'HEALTH';
+const planned = slot ? await loadPlanned(resolve(import.meta.dirname,'..'),today,slot,account) : null;
 if (planned?.status === 'skip') { console.log('예약 파일에서 "안 올림"으로 표시되어 건너뜁니다.'); process.exit(0); }
-if (planned) console.log(`예약 파일 사용: content/${today}/${slot}/post.json`);
-const targets: Target[] = planned ? [{name:'Threads',prefix:'THREADS_HEALTH',post:planned.threads,ig:false},{name:'Instagram',prefix:'INSTAGRAM_HEALTH',post:planned.instagram,ig:true}] : await fromFeed();
+if (planned) console.log(`예약 파일 사용: ${account} ${today} ${slot}`);
+const targets: Target[] = planned ? [{name:'Threads',prefix:`THREADS_${prefix}`,post:planned.threads,ig:false},{name:'Instagram',prefix:`INSTAGRAM_${prefix}`,post:planned.instagram,ig:true}] : await fromFeed();
 
 async function fromFeed(): Promise<Target[]> {
   const response = await fetch(feeds[kind!]);
   if (!response.ok) throw new Error(`피드 HTTP ${response.status}`);
   const data: unknown = await response.json();
+  if (account === 'cheongyak') {
+    const pair = composeCheongyakDaily(data as CheongyakDay,today,slot!);
+    if (!pair) { console.log('게시할 항목이 없습니다.'); process.exit(0); }
+    return [{name:'Threads',prefix:'THREADS_CHEONGYAK',post:pair.threads,ig:false},{name:'Instagram',prefix:'INSTAGRAM_CHEONGYAK',post:pair.instagram,ig:true}];
+  }
   if (!data || typeof data !== 'object' || (kind === 'health-daily' || kind === 'ig-health-daily' ? !('item' in data) : kind === 'health-noon' || kind === 'health-evening' ? !('noon' in data) || !('evening' in data) : !('items' in data) || !Array.isArray(data.items))) throw new Error('피드 형식 오류');
   const post = kind === 'cheongyak-weekly' ? composeCheongyak(data as CheongyakFeed) : kind === 'jiwon-deadlines' ? composeJiwon(data as JiwonFeed) : kind === 'yakguk-holiday' ? composeYakguk(data as YakgukFeed,today) : kind === 'health-noon' || kind === 'health-evening' ? composeDaily(data as DailyFeed,today,kind) : kind === 'ig-health-daily' ? composeInstagramHealth(data as DrugFeed,today) : composeHealth(data as DrugFeed,today,undefined,process.env.COUPANG_ENABLED === '1');
   if (!post) { console.log('게시할 항목이 없습니다.'); process.exit(0); }

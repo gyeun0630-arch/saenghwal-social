@@ -3,15 +3,18 @@ import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 // Posts prepared ahead by `npm run plan` (src/plan.ts); the scheduled job uploads these when present.
 export type Slot = 'morning'|'noon'|'evening';
+export type Account = 'health'|'cheongyak';
 export type PlannedPost = {date:string;slot:Slot;time:string;title:string;status:'ready'|'skip';threads:{text:string;images:string[]}|null;instagram:{text:string;images:string[]}|null};
-export const SLOTS: {slot:Slot;kind:'health-daily'|'health-noon'|'health-evening';time:string;folder:string}[] = [
-  {slot:'morning',kind:'health-daily',time:'08:00',folder:'1_아침_08시'},
-  {slot:'noon',kind:'health-noon',time:'12:00',folder:'2_점심_12시'},
-  {slot:'evening',kind:'health-evening',time:'19:00',folder:'3_저녁_19시'},
+export const SLOTS: {slot:Slot;time:string;folder:string}[] = [
+  {slot:'morning',time:'08:00',folder:'1_아침_08시'},
+  {slot:'noon',time:'12:00',folder:'2_점심_12시'},
+  {slot:'evening',time:'19:00',folder:'3_저녁_19시'},
 ];
-export const contentPath = (root:string,date:string,slot:Slot) => join(root,'content',date,slot,'post.json');
+// health keeps its original content/<date>/… layout; other accounts live under content/<account>/<date>/….
+export const contentDir = (root:string,account:Account='health') => account === 'health' ? join(root,'content') : join(root,'content',account);
+export const contentPath = (root:string,date:string,slot:Slot,account:Account='health') => join(contentDir(root,account),date,slot,'post.json');
 
-export async function loadPlanned(root:string,date:string,slot:Slot):Promise<PlannedPost|null> {
-  const file = contentPath(root,date,slot);
+export async function loadPlanned(root:string,date:string,slot:Slot,account:Account='health'):Promise<PlannedPost|null> {
+  const file = contentPath(root,date,slot,account);
   return existsSync(file) ? JSON.parse(await readFile(file,'utf8')) as PlannedPost : null;
 }

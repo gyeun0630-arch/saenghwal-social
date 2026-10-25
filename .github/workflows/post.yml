@@ -10,7 +10,7 @@ on:
         description: 'Post kind'
         required: true
         type: choice
-        options: [health-daily, ig-health-daily, health-noon, health-evening, cheongyak-weekly, jiwon-deadlines, yakguk-holiday]
+        options: [health-daily, ig-health-daily, health-noon, health-evening, cheongyak-morning, cheongyak-noon, cheongyak-evening, cheongyak-weekly, jiwon-deadlines, yakguk-holiday]
 permissions:
   contents: read
 jobs:
@@ -29,11 +29,13 @@ jobs:
           INPUT_KIND: ${{ inputs.kind }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
-          if [ -n "$INPUT_KIND" ]; then kind="$INPUT_KIND";
-          elif [ "$SCHEDULE" = '0 3 * * *' ]; then kind=health-noon;
-          elif [ "$SCHEDULE" = '0 10 * * *' ]; then kind=health-evening;
-          else kind=health-daily; fi
+          # Each scheduled slot posts 생활건강 and then 생활청약 (cy); a manual run posts only the chosen kind.
+          if [ -n "$INPUT_KIND" ]; then kind="$INPUT_KIND"; cy="";
+          elif [ "$SCHEDULE" = '0 3 * * *' ]; then kind=health-noon; cy=cheongyak-noon;
+          elif [ "$SCHEDULE" = '0 10 * * *' ]; then kind=health-evening; cy=cheongyak-evening;
+          else kind=health-daily; cy=cheongyak-morning; fi
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "cy=$cy" >> "$GITHUB_OUTPUT"
       - name: Scheduled or manual post
         env:
           POST_ENABLED: ${{ vars.POST_ENABLED }}
@@ -44,4 +46,18 @@ jobs:
           THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
           INSTAGRAM_HEALTH_USER_ID: ${{ secrets.INSTAGRAM_HEALTH_USER_ID }}
           INSTAGRAM_HEALTH_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_HEALTH_ACCESS_TOKEN }}
+          THREADS_CHEONGYAK_USER_ID: ${{ secrets.THREADS_CHEONGYAK_USER_ID }}
+          THREADS_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.THREADS_CHEONGYAK_ACCESS_TOKEN }}
+          INSTAGRAM_CHEONGYAK_USER_ID: ${{ secrets.INSTAGRAM_CHEONGYAK_USER_ID }}
+          INSTAGRAM_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_CHEONGYAK_ACCESS_TOKEN }}
         run: npm run post -- --kind=${{ steps.select.outputs.kind }}
+      - name: 생활청약 post
+        if: always() && steps.select.outputs.cy != ''
+        continue-on-error: true
+        env:
+          POST_ENABLED: ${{ vars.POST_ENABLED }}
+          THREADS_CHEONGYAK_USER_ID: ${{ secrets.THREADS_CHEONGYAK_USER_ID }}
+          THREADS_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.THREADS_CHEONGYAK_ACCESS_TOKEN }}
+          INSTAGRAM_CHEONGYAK_USER_ID: ${{ secrets.INSTAGRAM_CHEONGYAK_USER_ID }}
+          INSTAGRAM_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_CHEONGYAK_ACCESS_TOKEN }}
+        run: npm run post -- --kind=${{ steps.select.outputs.cy }}
