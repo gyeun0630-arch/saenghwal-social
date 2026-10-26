@@ -1,9 +1,9 @@
-import {composeSiteDaily,type SiteDay,toInstagram,composeCheongyak,composeJiwon,composeYakguk,composeHealth,composeDaily,composeInstagramHealth,type DailyFeed,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
+import {composeSlot,DAILY_FEEDS,toInstagram,composeCheongyak,composeJiwon,composeYakguk,composeHealth,composeDaily,composeInstagramHealth,type DailyFeed,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
 import {publish,alreadyPosted} from './threads.js';
 import {publishInstagram,alreadyPostedInstagram} from './instagram.js';
-import {loadPlanned,type Account,type Slot} from './planned.js';
+import {loadPlanned,SLOTS,type Account} from './planned.js';
 import {resolve} from 'node:path';
-const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://health.saenghwal.kr/feed/holidays.json','health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','ig-health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','health-noon':'https://health.saenghwal.kr/feed/daily.json','health-evening':'https://health.saenghwal.kr/feed/daily.json','cheongyak-morning':'https://cheongyak.saenghwal.kr/feed/daily.json','cheongyak-noon':'https://cheongyak.saenghwal.kr/feed/daily.json','cheongyak-evening':'https://cheongyak.saenghwal.kr/feed/daily.json','jiwon-morning':'https://jiwon.saenghwal.kr/feed/daily.json','jiwon-noon':'https://jiwon.saenghwal.kr/feed/daily.json','jiwon-evening':'https://jiwon.saenghwal.kr/feed/daily.json'};
+const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://health.saenghwal.kr/feed/holidays.json','health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','ig-health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json',...Object.fromEntries((['health','cheongyak','jiwon'] as const).flatMap(a => SLOTS.filter(s => a !== 'health' || s.slot !== 'morning').map(s => [`${a}-${s.slot}`,DAILY_FEEDS[a]])))} as Record<Kind,string>;
 const action = process.argv[2];
 const kind = process.argv.slice(3).find(x => x.startsWith('--kind='))?.slice(7) as Kind | undefined;
 if ((action !== 'draft' && action !== 'post') || !kind || !(kind in feeds)) throw new Error('사용법: npm run draft|post -- --kind=<kind>');
@@ -12,8 +12,7 @@ const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numer
 type Target = {name:string;prefix:string;post:{text:string;images:string[]}|null;ig:boolean};
 
 // A post prepared by `npm run plan` (reviewed the evening before) wins over the live feed.
-const slots: Partial<Record<Kind,Slot>> = {'health-daily':'morning','health-noon':'noon','health-evening':'evening','cheongyak-morning':'morning','cheongyak-noon':'noon','cheongyak-evening':'evening','jiwon-morning':'morning','jiwon-noon':'noon','jiwon-evening':'evening'};
-const slot = slots[kind];
+const slot = kind === 'health-daily' ? 'morning' : SLOTS.find(s => kind.endsWith(`-${s.slot}`))?.slot;
 const account: Account = kind.startsWith('cheongyak-') ? 'cheongyak' : kind.startsWith('jiwon-') ? 'jiwon' : 'health';
 const prefix = account.toUpperCase();
 const planned = slot ? await loadPlanned(resolve(import.meta.dirname,'..'),today,slot,account) : null;
@@ -25,8 +24,9 @@ async function fromFeed(): Promise<Target[]> {
   const response = await fetch(feeds[kind!]);
   if (!response.ok) throw new Error(`피드 HTTP ${response.status}`);
   const data: unknown = await response.json();
-  if (account !== 'health') {
-    const pair = composeSiteDaily(account,data as SiteDay,today,slot!);
+  // Every slot except the original three health ones is built from /feed/daily.json the same way `npm run plan` builds it.
+  if (account !== 'health' || slot === 'forenoon' || slot === 'afternoon' || slot === 'night') {
+    const pair = composeSlot(account,data,today,slot!);
     if (!pair) { console.log('게시할 항목이 없습니다.'); process.exit(0); }
     return [{name:'Threads',prefix:`THREADS_${prefix}`,post:pair.threads,ig:false},{name:'Instagram',prefix:`INSTAGRAM_${prefix}`,post:pair.instagram,ig:true}];
   }

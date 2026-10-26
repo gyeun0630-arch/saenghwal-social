@@ -1,4 +1,4 @@
-// Prepares each day's three posts ahead of time for evening review:
+// Prepares each day's six posts ahead of time for evening review:
 //   content/[cheongyak|jiwon/]<date>/<slot>/post.json → what the scheduled job uploads (committed)
 //   ../생활건강·생활청약·생활지원_업로드예약/<date>/… → phone-friendly preview (card JPGs + captions) in OneDrive
 // Usage: npm run plan -- [--account=health|cheongyak|jiwon] [--from=YYYY-MM-DD] [--days=7] [--force=true]
@@ -6,18 +6,12 @@ import {mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {SLOTS,contentDir,contentPath,type Account,type PlannedPost} from './planned.js';
-import {composeHealth,composeInstagramHealth,composeDaily,composeSiteDaily,toInstagram,type DailyFeed,type SiteDay} from './compose.js';
+import {composeSlot,DAILY_FEEDS} from './compose.js';
 
-type Pair = {threads:{text:string;images:string[]}|null;instagram:{text:string;images:string[]}|null};
-const ACCOUNTS: Record<Account,{name:string;feed:string;preview:string;build:(feed:unknown,date:string,slot:PlannedPost['slot'])=>Pair}> = {
-  health: {name:'생활건강',feed:'https://health.saenghwal.kr/feed/daily.json',preview:'생활건강_업로드예약',build:(f,date,slot) => {
-    const feed = f as DailyFeed;
-    if (slot === 'morning') return {threads:composeHealth({date,item:feed.morning},date),instagram:composeInstagramHealth({date,item:feed.morning},date)};
-    const threads = composeDaily(feed,date,slot === 'noon' ? 'health-noon' : 'health-evening');
-    return {threads,instagram:threads && toInstagram(threads,(slot === 'noon' ? feed.noon : feed.evening).pageUrl)};
-  }},
-  cheongyak: {name:'생활청약',feed:'https://cheongyak.saenghwal.kr/feed/daily.json',preview:'생활청약_업로드예약',build:(f,date,slot) => composeSiteDaily('cheongyak',f as SiteDay,date,slot) ?? {threads:null,instagram:null}},
-  jiwon: {name:'생활지원',feed:'https://jiwon.saenghwal.kr/feed/daily.json',preview:'생활지원_업로드예약',build:(f,date,slot) => composeSiteDaily('jiwon',f as SiteDay,date,slot) ?? {threads:null,instagram:null}},
+const ACCOUNTS: Record<Account,{name:string;preview:string}> = {
+  health: {name:'생활건강',preview:'생활건강_업로드예약'},
+  cheongyak: {name:'생활청약',preview:'생활청약_업로드예약'},
+  jiwon: {name:'생활지원',preview:'생활지원_업로드예약'},
 };
 
 const args = Object.fromEntries(process.argv.slice(2).filter(a => a.startsWith('--')).map(a => a.slice(2).split('=')));
@@ -34,7 +28,7 @@ function build(feed:unknown,date:string):PlannedPost[] {
   return SLOTS.map(({slot,time}) => {
     // Official text sometimes carries doubled spaces ("복용할  때").
     const tidy = (p:{text:string;images:string[]}|null) => p && {...p,text:p.text.replace(/[  ]{2,}/g,' ')};
-    const {threads,instagram} = cfg.build(feed,date,slot);
+    const {threads,instagram} = composeSlot(account,feed,date,slot);
     const t = tidy(threads);
     return {date,slot,time,title:t?.text.split('\n')[0].replace(/^\S+\s/,'') ?? '(만들 수 없음)',status:'ready',threads:t,instagram:tidy(instagram)};
   });
@@ -75,7 +69,7 @@ async function writeSchedule() {
 const from = args.from ?? addDays(kst(new Date()),1), days = Number(args.days ?? 7);
 for (let i = 0; i < days; i++) {
   const date = addDays(from,i);
-  const res = await fetch(`${cfg.feed}?date=${date}`);
+  const res = await fetch(`${DAILY_FEEDS[account]}?date=${date}`);
   if (!res.ok) { console.log(`${date}: 피드 HTTP ${res.status} — 건너뜀`); continue; }
   const feed = await res.json();
   for (const post of build(feed,date)) {
