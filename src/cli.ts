@@ -45,7 +45,8 @@ if (action === 'draft') for (const t of targets) console.log(`--- ${t.name}\n${t
 else {
   let failed = false;
   for (const t of targets) {
-    const userId = process.env[`${t.prefix}_USER_ID`] ?? '', token = process.env[`${t.prefix}_ACCESS_TOKEN`] ?? '';
+    // Threads posts as the token's own account ("me"), so a mistyped user-id secret cannot break posting.
+    const token = process.env[`${t.prefix}_ACCESS_TOKEN`] ?? '', userId = t.ig ? process.env[`${t.prefix}_USER_ID`] ?? '' : token && 'me';
     if (!t.post) { console.log(`${t.name}: 올릴 형식이 없어 건너뜁니다.`); continue; }
     if (!userId || !token) { console.log(`${t.name}: 계정 설정이 없어 발행하지 않았습니다.`); continue; }
     try {

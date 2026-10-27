@@ -13,7 +13,10 @@ async function create(fetcher: Fetcher, url: string, token: string, params: URLS
       if (typeof json.id !== 'string') throw new Error('Threads 응답에 ID가 없습니다');
       return json.id;
     }
-    if (![429,500,502,503,504].includes(response.status) || attempt === 2) throw new Error(`Threads API HTTP ${response.status}`);
+    if (![429,500,502,503,504].includes(response.status) || attempt === 2) {
+      const detail = await response.json().then((j: {error?: {message?: string; error_user_msg?: string}}) => j.error?.error_user_msg ?? j.error?.message ?? '', () => '');
+      throw new Error(`Threads API HTTP ${response.status} ${detail}`.trim());
+    }
     await pause(500 * 2 ** attempt);
   }
   throw new Error('Threads 요청 실패');
