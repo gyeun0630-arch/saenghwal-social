@@ -50,6 +50,9 @@ else {
     if (!t.post) { console.log(`${t.name}: 올릴 형식이 없어 건너뜁니다.`); continue; }
     if (!userId || !token) { console.log(`${t.name}: 계정 설정이 없어 발행하지 않았습니다.`); continue; }
     try {
+      // Name the account in the log so a token pasted into the wrong secret shows up at once.
+      const who = await fetch(t.ig ? `https://graph.instagram.com/v23.0/me?fields=username` : 'https://graph.threads.net/v1.0/me?fields=username',{headers:{Authorization:`Bearer ${token}`}}).then(r => r.json() as Promise<{username?:string}>,() => ({} as {username?:string}));
+      console.log(`${t.name} 계정: @${who.username ?? '?'}`);
       if (await (t.ig ? alreadyPostedInstagram : alreadyPosted)(t.post.text,userId,token)) { console.log(`${t.name}: 오늘 같은 글이 이미 있어 건너뜁니다.`); continue; }
       const id = t.ig ? await publishInstagram(t.post,userId,token) : await publish(t.post,userId,token);
       console.log(`${t.name} 발행 완료: ${id}`);
