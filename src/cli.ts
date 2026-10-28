@@ -48,6 +48,7 @@ else {
   // Render every card once first: a cold card route can take longer than Threads waits when it fetches the image.
   await Promise.all([...new Set(targets.flatMap(t => t.post?.images ?? []))].map(url => fetch(url,{signal:AbortSignal.timeout(60000)}).then(r => r.arrayBuffer(),() => null)));
   for (const t of targets) {
+    if (process.env.POST_ONLY && t.name.toLowerCase() !== process.env.POST_ONLY.toLowerCase()) continue;
     // Threads posts as the token's own account ("me"), so a mistyped user-id secret cannot break posting.
     const token = process.env[`${t.prefix}_ACCESS_TOKEN`] ?? '', userId = t.ig ? process.env[`${t.prefix}_USER_ID`] ?? '' : token && 'me';
     if (!t.post) { console.log(`${t.name}: 올릴 형식이 없어 건너뜁니다.`); continue; }

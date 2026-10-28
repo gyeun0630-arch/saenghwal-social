@@ -18,6 +18,10 @@ on:
         description: 'Prepared post date (YYYY-MM-DD, empty = today; re-post a missed one)'
         required: false
         type: string
+      only:
+        description: 'Post to one platform only (threads or instagram; empty = both)'
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -51,6 +55,7 @@ jobs:
         env:
           POST_ENABLED: ${{ vars.POST_ENABLED }}
           POST_DATE: ${{ inputs.date }}
+          POST_ONLY: ${{ inputs.only }}
           COUPANG_ENABLED: ${{ vars.COUPANG_ENABLED }}
           THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
           THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
