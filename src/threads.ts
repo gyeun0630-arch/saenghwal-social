@@ -2,22 +2,23 @@ const base = 'https://graph.threads.net/v1.0';
 export type Fetcher = typeof fetch;
 export type ThreadPost = { text: string; images?: string[] };
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+// Threads sometimes answers 400 for a moment: an image it timed out fetching, or a container it has not caught up with yet.
+const TRANSIENT = /could not be fetched|invalid, nonexistent, or expired|cannot be found/;
+const errorText = (response: Response) => response.json().then((j: {error?: {message?: string; error_user_msg?: string}}) => j.error?.error_user_msg ?? j.error?.message ?? '', () => '');
 
 async function create(fetcher: Fetcher, url: string, token: string, params: URLSearchParams): Promise<string> {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     let response: Response;
     try { response = await fetcher(url, {method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/x-www-form-urlencoded'},body:params}); }
-    catch { if (attempt === 2) throw new Error('Threads 네트워크 요청 실패'); await pause(500 * 2 ** attempt); continue; }
+    catch { if (attempt === 3) throw new Error('Threads 네트워크 요청 실패'); await pause(500 * 2 ** attempt); continue; }
     if (response.ok) {
       const json = await response.json() as {id?:unknown};
       if (typeof json.id !== 'string') throw new Error('Threads 응답에 ID가 없습니다');
       return json.id;
     }
-    if (![429,500,502,503,504].includes(response.status) || attempt === 2) {
-      const detail = await response.json().then((j: {error?: {message?: string; error_user_msg?: string}}) => j.error?.error_user_msg ?? j.error?.message ?? '', () => '');
-      throw new Error(`Threads API HTTP ${response.status} ${detail}`.trim());
-    }
-    await pause(500 * 2 ** attempt);
+    const detail = response.ok ? '' : await errorText(response);
+    if (!([429,500,502,503,504].includes(response.status) || TRANSIENT.test(detail)) || attempt === 3) throw new Error(`Threads API HTTP ${response.status} ${detail}`.trim());
+    await pause((TRANSIENT.test(detail) ? 5000 : 500) * 2 ** attempt);
   }
   throw new Error('Threads 요청 실패');
 }
@@ -53,9 +54,16 @@ export async function publish(post: string | ThreadPost, userId: string, token: 
     containerId = await create(fetcher,url,token,new URLSearchParams(images.length ? {media_type:'IMAGE',image_url:images[0],text} : {media_type:'TEXT',text}));
   }
   await ready(fetcher,containerId,token);
-  // Publishing is never retried: an ambiguous response could otherwise duplicate a post.
-  const response = await fetcher(`${base}/${encodeURIComponent(userId)}/threads_publish`, {method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({creation_id:containerId})}).catch(() => {throw new Error('Threads 발행 결과 불명확: 계정에서 확인하세요');});
-  if (!response.ok) { const detail = await response.json().then((j: {error?: {message?: string; error_user_msg?: string}}) => j.error?.error_user_msg ?? j.error?.message ?? "", () => ""); throw new Error(`Threads 발행 HTTP ${response.status} ${detail}: 계정에서 확인하세요`); }
+  // Publishing is retried only when Threads says it cannot find the container yet (nothing was posted);
+  // any other failure is not retried, since an ambiguous response could otherwise duplicate a post.
+  let response: Response;
+  for (let attempt = 0; ; attempt++) {
+    response = await fetcher(`${base}/${encodeURIComponent(userId)}/threads_publish`, {method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({creation_id:containerId})}).catch(() => {throw new Error('Threads 발행 결과 불명확: 계정에서 확인하세요');});
+    if (response.ok) break;
+    const detail = await errorText(response);
+    if (!/cannot be found/.test(detail) || attempt === 2) throw new Error(`Threads 발행 HTTP ${response.status} ${detail}: 계정에서 확인하세요`);
+    await pause(10000);
+  }
   const json = await response.json() as {id?:unknown};
   if (typeof json.id !== 'string') throw new Error('Threads 발행 ID가 없습니다: 계정에서 확인하세요');
   return json.id;
