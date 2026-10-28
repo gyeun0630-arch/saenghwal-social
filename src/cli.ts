@@ -8,7 +8,8 @@ const action = process.argv[2];
 const kind = process.argv.slice(3).find(x => x.startsWith('--kind='))?.slice(7) as Kind | undefined;
 if ((action !== 'draft' && action !== 'post') || !kind || !(kind in feeds)) throw new Error('사용법: npm run draft|post -- --kind=<kind>');
 if (action === 'post' && process.env.POST_ENABLED !== '1') { console.log('POST_ENABLED=1이 아니어서 발행하지 않았습니다.'); process.exit(0); }
-const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+// POST_DATE (manual runs only) re-posts a missed prepared post from an earlier day.
+const today = /^\d{4}-\d{2}-\d{2}$/.test(process.env.POST_DATE ?? '') ? process.env.POST_DATE! : new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 type Target = {name:string;prefix:string;post:{text:string;images:string[]}|null;ig:boolean};
 
 // A post prepared by `npm run plan` (reviewed the evening before) wins over the live feed.
