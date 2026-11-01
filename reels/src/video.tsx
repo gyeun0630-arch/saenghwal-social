@@ -6,7 +6,7 @@ import {BRANDS,type Brand} from './brand';
 // Phase lengths in frames; with narration they follow the voice clip lengths (scripts/tts.ts), otherwise the defaults.
 export type Timing={hook:number;quiz:number;answer:number;reasons:number[];cta:number};
 export type Props={quiz:Quiz;timing?:Timing;voice?:boolean;brand?:Brand};
-const defaults=(quiz:Quiz):Timing=>({hook:36,quiz:90,answer:30,reasons:[75],cta:45});
+const defaults=(quiz:Quiz):Timing=>({hook:30,quiz:60,answer:22,reasons:[55],cta:24});
 const total=(t:Timing)=>t.hook+t.quiz+t.answer+t.reasons.reduce((a,b)=>a+b,0)+t.cta;
 const {fontFamily}=loadFont('normal',{weights:['400','700','900']});
 const C={bg:'#0b0f0e',white:'#ffffff',mint:'#3ee6b5',warn:'#ffb547',muted:'#9fb3ad',chip:'#1c2624'};
@@ -19,8 +19,8 @@ const Pill=({frame}:{frame:number})=><div style={{position:'absolute',left:620,t
 const Button=({kind,frame,fps,answer,at,rv}:{kind:'O'|'X';frame:number;fps:number;answer:'O'|'X';at:number;rv:number})=>{const reveal=frame>=rv;const correct=kind===answer;const p=pop(frame,at+6+(kind==='X'?5:0),fps);const flash=reveal&&correct&&Math.floor((frame-rv)/5)%2===0;return <div style={{width:305,height:305,borderRadius:70,background:flash?C.mint:C.chip,border:`8px solid ${kind==='O'?C.mint:C.warn}`,display:'grid',placeItems:'center',transform:`scale(${p*(reveal&&correct?1.18:1)})`,opacity:reveal&&!correct?.15:1,boxShadow:`0 20px 80px #0008`}}>{kind==='O'?<div style={{width:155,height:155,border:`22px solid ${flash?C.bg:C.mint}`,borderRadius:'50%'}}/>:<div style={{position:'relative',width:170,height:170,transform:'rotate(45deg)'}}><div style={{position:'absolute',left:73,width:24,height:170,borderRadius:15,background:flash?C.bg:C.warn}}/><div style={{position:'absolute',top:73,height:24,width:170,borderRadius:15,background:flash?C.bg:C.warn}}/></div>}</div>};
 export const Reel=({quiz,timing,voice,brand=BRANDS.health}:Props)=>{const Icon=brand.icon==='house'?House:brand.icon==='coin'?Coin:Pill;const frame=useCurrentFrame();const {fps}=useVideoConfig();const t=timing??defaults(quiz);const Q=t.hook,R=Q+t.quiz,S=R+t.answer,starts=t.reasons.map((_,i)=>S+t.reasons.slice(0,i).reduce((a,b)=>a+b,0)),E=S+t.reasons.reduce((a,b)=>a+b,0);const phase=frame<Q?0:frame<R?1:frame<S?2:frame<E?3:4;const shake=phase===2&&quiz.answer==='X'?Math.sin(frame*2.8)*Math.max(0,1-(frame-R)/25)*18:0;const clip=(i:number,from:number)=>voice?<Sequence from={from}><Audio src={staticFile(`voice/${i}.wav`)}/></Sequence>:null;return <AbsoluteFill style={{backgroundColor:C.bg,color:C.white,fontFamily,overflow:'hidden',transform:`translateX(${shake}px)`}}>
   <Audio src={staticFile('sfx/loop.wav')} volume={voice?.08:.18} loop/>
-  {clip(0,2)}{clip(1,Q)}{clip(2,R+4)}{clip(3,starts[0]+4)}{clip(4,E+4)}
-  {[0,1,2].map(i=><Sequence key={i} from={Q+i*30} durationInFrames={5}><Audio src={staticFile('sfx/tick.wav')} volume={.4}/></Sequence>)}
+  {clip(0,1)}{clip(1,Q)}{clip(2,R+2)}{clip(3,starts[0]+3)}
+  {[0,1,2].map(i=><Sequence key={i} from={Q+Math.round(i*t.quiz/3)} durationInFrames={5}><Audio src={staticFile('sfx/tick.wav')} volume={.4}/></Sequence>)}
   <Sequence from={R} durationInFrames={25}><Audio src={staticFile(quiz.answer==='X'?'sfx/buzzer.wav':'sfx/ding.wav')} volume={.6}/></Sequence>
   <Sequence from={0} durationInFrames={20}><Audio src={staticFile('sfx/whoosh.wav')} volume={.45}/></Sequence>
   <div style={{position:'absolute',top:95,left:88,fontSize:44,fontWeight:900,color:C.mint}}>{brand.name}</div>

@@ -1,6 +1,6 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-const STYLE='밝고 경쾌한 한국어 숏폼 퀴즈 진행자처럼, 친구에게 말하듯 자연스럽고 리듬감 있게 읽어 주세요. 질문은 궁금하게, 정답은 힘 있게';
+const STYLE='빠른 템포의 밝은 한국어 숏폼 퀴즈 진행자처럼, 친구에게 말하듯 자연스럽고 리듬감 있게, 말 속도는 빠르게 읽어 주세요. 질문은 궁금하게, 정답은 힘 있게';
 const pause=(ms:number)=>new Promise(r=>setTimeout(r,ms));
 const wav=(pcm:Buffer,rate=24000)=>{const h=Buffer.alloc(44);h.write('RIFF',0);h.writeUInt32LE(36+pcm.length,4);h.write('WAVEfmt ',8);h.writeUInt32LE(16,16);h.writeUInt16LE(1,20);h.writeUInt16LE(1,22);h.writeUInt32LE(rate,24);h.writeUInt32LE(rate*2,28);h.writeUInt16LE(2,32);h.writeUInt16LE(16,34);h.write('data',36);h.writeUInt32LE(pcm.length,40);return Buffer.concat([h,pcm]);};
 // Gemini TTS, whole script in ONE request (free tier allows 10/day; one flowing read also sounds natural).

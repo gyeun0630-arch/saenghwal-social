@@ -31,7 +31,7 @@ let inputProps:Record<string,unknown>={quiz,brand};
 if (keys.gemini||keys.cloud) {
   // REUSE_VOICE=1 re-renders with the clips already in public/voice (no TTS request).
   const d=process.env.REUSE_VOICE==='1'?await Promise.all(voiceLines(quiz).map(async (_,i)=>((await stat(resolve(root,`public/voice/${i}.wav`))).size-44)/48000)):await synthesize(voiceLines(quiz),resolve(root,'public/voice'),keys);
-    inputProps={quiz,brand,voice:true,timing:{hook:f(d[0],10,36),quiz:f(d[1],35,90),answer:f(d[2],14,30),reasons:[f(d[3],14,60)],cta:f(d[4],18,45)}};
+    inputProps={quiz,brand,voice:true,timing:{hook:f(d[0],4,30),quiz:f(d[1],20,60),answer:f(d[2],6,22),reasons:[f(d[3],8,45)],cta:24}};
 }
 // Bundle after narration is written so public/voice is included.
 const serveUrl=await bundle({entryPoint:entry,publicDir:resolve(root,'public')});
