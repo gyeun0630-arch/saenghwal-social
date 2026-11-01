@@ -5,7 +5,8 @@
 
 ## 무엇이 어떻게 돌아가나
 - 계정 3개(생활건강 @saenghwal_health, 생활청약 @saenghwal_home, 생활지원 @saenghwal_support)가 Threads와 Instagram에 같은 카드 4장짜리 글을 올린다.
-- 하루 5번(KST): 08:00 morning · 12:00 noon · 15:00 afternoon · 19:00 evening · 21:30 night (`.github/workflows/post.yml`, 2026-11-02부터). 한 번 실행에 건강 → 청약 → 지원 순서로 올린다. GitHub 예약은 보통 20~40분 늦게 시작한다.
+- 하루 5번(KST): 08:00 morning · 12:00 noon · 15:00 afternoon · 19:00 evening · 21:30 night (`.github/workflows/post.yml`, 2026-11-02부터). 한 번 실행에 건강 → 청약 → 지원 순서로 올린다. GitHub 예약은 정각에 붐벼 20~40분 늦으므로 cron은 10분 일찍(:50, 21:20)으로 잡았다(2026-11-01).
+- 자동 복구 `sweep.yml`: 09:30~23:30 KST 매시 30분, 시간이 70분 이상 지난 오늘 슬롯(릴스는 130분)을 다시 실행한다. 이미 올라간 건 건너뛰므로 빠진 것만 올라간다. 슬롯 시간 뒤 150분이 지나도 실패면 실행이 실패해 메일이 간다 — 그때만 사람이 본다.
 - 글은 미리 만들어 둔 `content/[cheongyak|jiwon/]<날짜>/<slot>/post.json`을 그대로 올린다. 없으면 사이트 피드(`*/feed/daily.json`)로 그 자리에서 만든다.
 - 매주 토요일 09:00 사용자 PC 작업 스케줄러가 `scripts/weekly-plan.ps1`로 다음 7일 치를 만들고 커밋·푸시한다. 미리보기는 `../생활건강_업로드예약` 등 폴더의 `일정표.md`와 날짜 폴더.
 - 중복 방지: 같은 첫 줄이 최근 20시간 안에 있으면 건너뛴다.
