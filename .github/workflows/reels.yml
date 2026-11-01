@@ -1,7 +1,7 @@
 name: Daily reel
 on:
   schedule:
-    - cron: '0 11 * * *' # 20:00 KST: one quiz reel per account from yesterday's most viewed post
+    - cron: '0 11 * * *' # 20:00 KST: one quiz reel per account
   workflow_dispatch:
     inputs:
       date:
@@ -10,27 +10,46 @@ on:
       account:
         description: 'One account only (health, cheongyak, jiwon; empty = all three)'
         required: false
+      prepare_for:
+        description: 'Render now and keep it for this publish day (YYYY-MM-DD); nothing is posted'
+        required: false
 permissions:
-  contents: read
+  contents: write # prepare mode commits the finished reel to content/reels/<day>/
 jobs:
   reel:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 1 # one TTS request at a time (Gemini free tier)
+      max-parallel: 1 # one TTS request at a time (Gemini free tier) and one commit at a time
       matrix:
         account: [health, cheongyak, jiwon]
+    env:
+      REELS_START: '2026-11-02' # first publish day the user chose
     steps:
-      - name: Skip other accounts on a single-account run
+      - uses: actions/checkout@v4
+      # mode: prepare (render and keep), prepared (post the reel kept for today), render (make and post today), skip.
+      - name: Choose what to do
         id: gate
         env:
           ONLY: ${{ inputs.account }}
-        run: if [ -n "$ONLY" ] && [ "$ONLY" != "${{ matrix.account }}" ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
-        if: steps.gate.outputs.skip != '1'
+          PREPARE_FOR: ${{ inputs.prepare_for }}
+          REELS_ENABLED: ${{ vars.REELS_ENABLED }}
+          A: ${{ matrix.account }}
+        run: |
+          today=$(TZ=Asia/Seoul date +%F)
+          kept="content/reels/$today/$A"
+          if [ -n "$ONLY" ] && [ "$ONLY" != "$A" ]; then mode=skip
+          elif [ -n "$PREPARE_FOR" ]; then mode=prepare
+          elif [[ "$today" < "$REELS_START" ]]; then mode=skip
+          elif [ -f "$kept.mp4" ] && [ -f "$kept.json" ]; then mode=prepared
+          # Rendering spends a Gemini request; skip it when nothing would be posted.
+          elif [ "$REELS_ENABLED" != "1" ]; then mode=skip
+          else mode=render; fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"; echo "kept=$kept" >> "$GITHUB_OUTPUT"
+          echo "$A: $mode ($today)"
       - uses: actions/setup-node@v4
-        if: steps.gate.outputs.skip != '1'
+        if: steps.gate.outputs.mode != 'skip'
         with:
           node-version: '22'
           cache: npm
@@ -38,12 +57,12 @@ jobs:
             package-lock.json
             reels/package-lock.json
       - run: npm ci
-        if: steps.gate.outputs.skip != '1'
+        if: steps.gate.outputs.mode != 'skip'
       - run: npm ci
-        if: steps.gate.outputs.skip != '1'
+        if: steps.gate.outputs.mode == 'render' || steps.gate.outputs.mode == 'prepare'
         working-directory: reels
-      - name: Pick yesterday's most viewed post
-        if: steps.gate.outputs.skip != '1'
+      - name: Pick the most viewed post of the source day
+        if: steps.gate.outputs.mode == 'render' || steps.gate.outputs.mode == 'prepare'
         env:
           INPUT_DATE: ${{ inputs.date }}
           THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
@@ -54,7 +73,7 @@ jobs:
           INSTAGRAM_JIWON_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_JIWON_ACCESS_TOKEN }}
         run: npx tsx src/reel.ts pick --account=${{ matrix.account }} ${INPUT_DATE:+--date=$INPUT_DATE}
       - name: Render
-        if: steps.gate.outputs.skip != '1'
+        if: steps.gate.outputs.mode == 'render' || steps.gate.outputs.mode == 'prepare'
         working-directory: reels
         env:
           # Gemini voice only (user's choice, 2026-11-01): no Cloud TTS fallback, so every reel keeps the same tone.
@@ -63,15 +82,26 @@ jobs:
         run: npx tsx scripts/render.ts --input=out/pick.json --out=out/reel.mp4
       # Always kept for 7 days so the reel can be watched before (or instead of) publishing.
       - uses: actions/upload-artifact@v4
-        if: steps.gate.outputs.skip != '1'
+        if: steps.gate.outputs.mode == 'render' || steps.gate.outputs.mode == 'prepare'
         with:
           name: reel-${{ matrix.account }}
           path: |
             reels/out/reel.mp4
             reels/out/pick.json
           retention-days: 7
+      - name: Keep for the publish day
+        if: steps.gate.outputs.mode == 'prepare'
+        env:
+          DAY: ${{ inputs.prepare_for }}
+          A: ${{ matrix.account }}
+        run: |
+          mkdir -p "content/reels/$DAY"
+          cp reels/out/reel.mp4 "content/reels/$DAY/$A.mp4"; cp reels/out/pick.json "content/reels/$DAY/$A.json"
+          git config user.name gyeun0630-arch; git config user.email 344261786+gyeun0630-arch@users.noreply.github.com
+          git add "content/reels/$DAY"; git commit -m "Prepared reel $DAY $A"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
       - name: Publish to Threads and Instagram
-        if: steps.gate.outputs.skip != '1'
+        if: steps.gate.outputs.mode == 'render' || steps.gate.outputs.mode == 'prepared'
         env:
           REELS_ENABLED: ${{ vars.REELS_ENABLED }}
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
@@ -84,4 +114,8 @@ jobs:
           THREADS_JIWON_ACCESS_TOKEN: ${{ secrets.THREADS_JIWON_ACCESS_TOKEN }}
           INSTAGRAM_JIWON_USER_ID: ${{ secrets.INSTAGRAM_JIWON_USER_ID }}
           INSTAGRAM_JIWON_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_JIWON_ACCESS_TOKEN }}
-        run: npx tsx src/reel.ts post --input=reels/out/pick.json --file=reels/out/reel.mp4
+          MODE: ${{ steps.gate.outputs.mode }}
+          KEPT: ${{ steps.gate.outputs.kept }}
+        run: |
+          if [ "$MODE" = prepared ]; then npx tsx src/reel.ts post --input="$KEPT.json" --file="$KEPT.mp4"
+          else npx tsx src/reel.ts post --input=reels/out/pick.json --file=reels/out/reel.mp4; fi
