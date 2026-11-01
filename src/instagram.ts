@@ -1,10 +1,13 @@
 const base = 'https://graph.instagram.com/v23.0';
 type Fetcher = typeof fetch;
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const errorText = (response: Response) => response.json().then((j: { error?: { message?: string; error_user_msg?: string; code?: number; error_subcode?: number } }) => j.error ? `${j.error.error_user_msg ?? j.error.message ?? ''} (code ${j.error.code ?? '?'}/${j.error.error_subcode ?? '-'})` : '', () => '');
+// Shown on a failed publish: the 24-hour API publishing quota is the usual reason for a 403.
+const quota = (fetcher: Fetcher, userId: string, token: string) => fetcher(`${base}/${encodeURIComponent(userId)}/content_publishing_limit?fields=quota_usage,config`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json() as Promise<{ data?: { quota_usage?: number; config?: { quota_total?: number } }[] }>).then(j => j.data?.[0] ? ` [24시간 게시 ${j.data[0].quota_usage}/${j.data[0].config?.quota_total ?? '?'}]` : '', () => '');
 
 async function create(fetcher: Fetcher, userId: string, token: string, params: URLSearchParams): Promise<string> {
   const response = await fetcher(`${base}/${encodeURIComponent(userId)}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: params });
-  if (!response.ok) throw new Error(`Instagram container HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`Instagram container HTTP ${response.status} ${await errorText(response)}`.trim());
   const data = await response.json() as { id?: unknown };
   if (typeof data.id !== 'string') throw new Error('Instagram container ID missing');
   return data.id;
@@ -40,7 +43,7 @@ export async function publishInstagram(post: { text: string; images: string[] },
   await ready(fetcher, container, token);
   // An ambiguous publish response must be checked manually to avoid duplicates.
   const response = await fetcher(`${base}/${encodeURIComponent(userId)}/media_publish`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ creation_id: container }) }).catch(() => { throw new Error('Instagram publish result unknown; check the account'); });
-  if (!response.ok) throw new Error(`Instagram publish HTTP ${response.status}; check the account`);
+  if (!response.ok) throw new Error(`Instagram publish HTTP ${response.status} ${await errorText(response)}${await quota(fetcher, userId, token)}; check the account`);
   const data = await response.json() as { id?: unknown };
   if (typeof data.id !== 'string') throw new Error('Instagram publish ID missing; check the account');
   return data.id;
