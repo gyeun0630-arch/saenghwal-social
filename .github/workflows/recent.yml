@@ -13,6 +13,14 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: npm run insights
+        env:
+          THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
+          INSTAGRAM_HEALTH_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_HEALTH_ACCESS_TOKEN }}
+          THREADS_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.THREADS_CHEONGYAK_ACCESS_TOKEN }}
+          INSTAGRAM_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_CHEONGYAK_ACCESS_TOKEN }}
+          THREADS_JIWON_ACCESS_TOKEN: ${{ secrets.THREADS_JIWON_ACCESS_TOKEN }}
+          INSTAGRAM_JIWON_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_JIWON_ACCESS_TOKEN }}
       - run: npm run recent
         env:
           THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
