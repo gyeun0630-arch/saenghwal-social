@@ -1,11 +1,14 @@
 name: Daily reel
 on:
   schedule:
-    - cron: '0 12 * * *' # 21:00 KST: yesterday's most viewed health post as a quiz reel
+    - cron: '0 11 * * *' # 20:00 KST: one quiz reel per account from yesterday's most viewed post
   workflow_dispatch:
     inputs:
       date:
         description: 'Source day (YYYY-MM-DD, default yesterday KST)'
+        required: false
+      account:
+        description: 'One account only (health, cheongyak, jiwon; empty = all three)'
         required: false
 permissions:
   contents: read
@@ -13,9 +16,21 @@ jobs:
   reel:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # one TTS request at a time (Gemini free tier)
+      matrix:
+        account: [health, cheongyak, jiwon]
     steps:
+      - name: Skip other accounts on a single-account run
+        id: gate
+        env:
+          ONLY: ${{ inputs.account }}
+        run: if [ -n "$ONLY" ] && [ "$ONLY" != "${{ matrix.account }}" ]; then echo "skip=1" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
+        if: steps.gate.outputs.skip != '1'
       - uses: actions/setup-node@v4
+        if: steps.gate.outputs.skip != '1'
         with:
           node-version: '22'
           cache: npm
@@ -23,17 +38,23 @@ jobs:
             package-lock.json
             reels/package-lock.json
       - run: npm ci
+        if: steps.gate.outputs.skip != '1'
       - run: npm ci
+        if: steps.gate.outputs.skip != '1'
         working-directory: reels
       - name: Pick yesterday's most viewed post
+        if: steps.gate.outputs.skip != '1'
         env:
           INPUT_DATE: ${{ inputs.date }}
-          THREADS_HEALTH_USER_ID: ${{ secrets.THREADS_HEALTH_USER_ID }}
           THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
-          INSTAGRAM_HEALTH_USER_ID: ${{ secrets.INSTAGRAM_HEALTH_USER_ID }}
           INSTAGRAM_HEALTH_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_HEALTH_ACCESS_TOKEN }}
-        run: npx tsx src/reel.ts pick ${INPUT_DATE:+--date=$INPUT_DATE}
+          THREADS_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.THREADS_CHEONGYAK_ACCESS_TOKEN }}
+          INSTAGRAM_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_CHEONGYAK_ACCESS_TOKEN }}
+          THREADS_JIWON_ACCESS_TOKEN: ${{ secrets.THREADS_JIWON_ACCESS_TOKEN }}
+          INSTAGRAM_JIWON_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_JIWON_ACCESS_TOKEN }}
+        run: npx tsx src/reel.ts pick --account=${{ matrix.account }} ${INPUT_DATE:+--date=$INPUT_DATE}
       - name: Render
+        if: steps.gate.outputs.skip != '1'
         working-directory: reels
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -41,18 +62,25 @@ jobs:
         run: npx tsx scripts/render.ts --input=out/pick.json --out=out/reel.mp4
       # Always kept for 7 days so the reel can be watched before (or instead of) publishing.
       - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.skip != '1'
         with:
-          name: reel
+          name: reel-${{ matrix.account }}
           path: |
             reels/out/reel.mp4
             reels/out/pick.json
           retention-days: 7
       - name: Publish to Threads and Instagram
+        if: steps.gate.outputs.skip != '1'
         env:
           REELS_ENABLED: ${{ vars.REELS_ENABLED }}
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
-          THREADS_HEALTH_USER_ID: ${{ secrets.THREADS_HEALTH_USER_ID }}
           THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
           INSTAGRAM_HEALTH_USER_ID: ${{ secrets.INSTAGRAM_HEALTH_USER_ID }}
           INSTAGRAM_HEALTH_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_HEALTH_ACCESS_TOKEN }}
-        run: npx tsx src/reel.ts post --file=reels/out/reel.mp4
+          THREADS_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.THREADS_CHEONGYAK_ACCESS_TOKEN }}
+          INSTAGRAM_CHEONGYAK_USER_ID: ${{ secrets.INSTAGRAM_CHEONGYAK_USER_ID }}
+          INSTAGRAM_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_CHEONGYAK_ACCESS_TOKEN }}
+          THREADS_JIWON_ACCESS_TOKEN: ${{ secrets.THREADS_JIWON_ACCESS_TOKEN }}
+          INSTAGRAM_JIWON_USER_ID: ${{ secrets.INSTAGRAM_JIWON_USER_ID }}
+          INSTAGRAM_JIWON_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_JIWON_ACCESS_TOKEN }}
+        run: npx tsx src/reel.ts post --input=reels/out/pick.json --file=reels/out/reel.mp4

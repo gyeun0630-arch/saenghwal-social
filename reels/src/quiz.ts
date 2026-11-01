@@ -30,3 +30,34 @@ export function quizFromIngredient(e:{type:string;title:string;facts:string[]}):
   // Long names get their own line so no word wraps alone on the 1080px frame.
   return {lines:name.length<=5?[`${name} 든 약`,`${over}개가`,'넘을까?']:[name,`든 약 ${over}개가`,'넘을까?'],answer:'O',answerLabel:`정답: ${count}개!`,reasons:reasons(e.facts[2]&&`대표 제품: ${e.facts[2]}`,e.facts[1]),point:{lines:['약 두 개 먹을 땐','성분 겹치는지 확인'],say:'약을 두 개 먹을 땐, 성분이 겹치는지 꼭 확인하세요.'}};
 }
+// 생활청약·생활지원 posts from each site's /feed/daily.json (facts are "label: value" rows or "name (detail)" list rows).
+export type SitePost={title:string;hook:string;facts:string[];pageUrl:string};
+const fact=(p:SitePost,label:string)=>p.facts.find(f=>f.startsWith(`${label}: `))?.slice(label.length+2).trim()??'';
+const short=(name:string)=>name.replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim();
+const over=(n:number,unit:string)=>n>=200?`${Math.floor((n-1)/100)*100}${unit}`:n>=20?`${Math.floor((n-1)/10)*10}${unit}`:`${n-1}${unit}`;
+// The number in a list title ("… 접수 마감 8곳", "… 지원금 41개") becomes "N-1 넘을까?" with the exact count as the answer.
+function countQuiz(p:SitePost,unit:'곳'|'개',subject:string,point:Quiz['point']):Quiz|null {
+  const n=Number(new RegExp(`(\\d+)${unit}$`).exec(p.title)?.[1]);
+  if(!Number.isInteger(n)||n<3)return null;
+  return {lines:[subject,`${over(n,unit)}${unit==='곳'?'이':'가'}`,'넘을까?'],answer:'O',answerLabel:`정답: ${n}${unit}!`,reasons:reasons(p.facts[0]),point};
+}
+export function quizFromCheongyak(p:SitePost):Quiz|null {
+  if(/곳$/.test(p.title)){
+    const subject=/접수 마감/.test(p.title)?'이번 주 접수 마감':/당첨자 발표/.test(p.title)?'내일 당첨 발표':/접수 예정/.test(p.title)?'일주일 안 접수 예정':'이번 주 청약 접수';
+    return countQuiz(p,'곳',subject,{lines:['청약 일정은','저장해 두고 챙기기'],say:'청약 일정, 저장해 두고 놓치지 마세요.'});
+  }
+  // One complex: "최고 분양가 N억 넘을까?" from the highest listed price (formatManwon: "5억 2,000만원", ranges "A ~ B").
+  const price=fact(p,'최고 분양가'),name=short(p.title.replace(/,?\s*청약 일정 한눈에( 보기)?$/,''));
+  const last=[...price.matchAll(/(\d[\d,]*)억(?:\s*([\d,]+)만원)?/g)].at(-1);
+  if(!last)return null;
+  const eok=Number(last[1].replace(/,/g,'')),rest=Number((last[2]??'0').replace(/,/g,''));
+  return {lines:[name,'최고 분양가',`${eok}억 넘을까?`],answer:rest>0?'O':'X',answerLabel:`정답: ${last[0]}!`,reasons:reasons([fact(p,'특별공급')&&`특별공급 ${fact(p,'특별공급')}`,fact(p,'일반공급')&&`일반공급 ${fact(p,'일반공급')}`].filter(Boolean).join(' · ')),point:{lines:['분양가·일정은','공고문으로 꼭 확인'],say:'분양가와 일정은, 모집공고문으로 꼭 확인하세요.'}};
+}
+export function quizFromJiwon(p:SitePost):Quiz|null {
+  if(/지원금 \d+개$/.test(p.title))return countQuiz(p,'개',/한 달/.test(p.title)?'한 달 안 마감 지원금':'이번 주 마감 지원금',{lines:['마감 전에','신청부터 하세요'],say:'마감 전에, 신청부터 하세요.'});
+  const who=fact(p,'누가');
+  // "국민 누구나" style targets make an "anyone? X" quiz false.
+  if(!who||/누구나|제한 없|전 국민/.test(who))return null;
+  const name=short(p.title.replace(/,?\s*(누가·얼마나·어떻게 )?한눈에 보기$/,''));
+  return {lines:[name,'아무나','신청할 수 있을까?'],answer:'X',answerLabel:'정답: 대상이 있어요!',reasons:reasons(`대상: ${who}`),point:{lines:['신청 대상부터','꼭 확인하세요'],say:'신청 대상부터, 꼭 확인하세요.'}};
+}
