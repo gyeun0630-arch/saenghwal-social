@@ -58,7 +58,7 @@ export function choose(views: Partial<Record<Slot,number>>, feed: unknown, accou
 
 // The hook leads (Instagram shows ~125 characters before "more"); one call to action, five hashtags at most.
 export function reelCaption(quiz: Quiz, pageUrl: string, brand: Brand = BRANDS.health) {
-  const hook = `🎬 ${quiz.lines.join(' ')} 3초 안에 맞혀 보세요!`;
+  const hook = `🎬 ${quiz.lines.join(' ')} 2초 안에 맞혀 보세요!`;
   return {
     threads: [hook, '', brand.save, brand.basis, pageUrl, brand.tags].join('\n'),
     instagram: [hook, '', brand.save, brand.basis, brand.pointer, '', brand.igTags].join('\n'),

@@ -3,7 +3,7 @@ import {getCompositions,renderMedia} from '@remotion/renderer';
 import {mkdir,readFile,stat} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {quizFromMorning,voiceLines,type Morning,type Quiz} from '../src/quiz';
+import {quizFromMorning,voiceLines,VOICE_RATE,type Morning,type Quiz} from '../src/quiz';
 import {synthesize} from './tts';
 import {BRANDS,type ReelAccount} from '../src/brand';
 const args=Object.fromEntries(process.argv.slice(2).filter(x=>x.startsWith('--')).map(x=>{const i=x.indexOf('=');return [x.slice(2,i),x.slice(i+1)]}));
@@ -25,7 +25,7 @@ const quiz=await loadQuiz();
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');const entry=resolve(root,'src/index.ts');const output=resolve(root,out);await mkdir(dirname(output),{recursive:true});
 // Narration is optional: Gemini TTS when GEMINI_API_KEY is set, else Google Cloud TTS; with neither the reel has music and effects only.
 const keys={gemini:process.env.GEMINI_API_KEY,cloud:process.env.GOOGLE_TTS_API_KEY};
-const f=(s:number,pad:number,min:number)=>Math.max(min,Math.ceil(s*30)+pad);
+const f=(s:number,pad:number,min:number)=>Math.max(min,Math.ceil(s/VOICE_RATE*30)+pad);
 const brand=BRANDS[account];
 let inputProps:Record<string,unknown>={quiz,brand};
 if (keys.gemini||keys.cloud) {
