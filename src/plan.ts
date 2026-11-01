@@ -1,4 +1,4 @@
-// Prepares each day's six posts ahead of time for evening review:
+// Prepares each day's five posts ahead of time for evening review:
 //   content/[cheongyak|jiwon/]<date>/<slot>/post.json → what the scheduled job uploads (committed)
 //   ../생활건강·생활청약·생활지원_업로드예약/<date>/… → phone-friendly preview (card JPGs + captions) in OneDrive
 // Usage: npm run plan -- [--account=health|cheongyak|jiwon] [--from=YYYY-MM-DD] [--days=7] [--force=true]

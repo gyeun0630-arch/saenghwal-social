@@ -60,7 +60,12 @@ else {
       if (await (t.ig ? alreadyPostedInstagram : alreadyPosted)(t.post.text,userId,token)) { console.log(`${t.name}: 오늘 같은 글이 이미 있어 건너뜁니다.`); continue; }
       const id = t.ig ? await publishInstagram(t.post,userId,token) : await publish(t.post,userId,token);
       console.log(`${t.name} 발행 완료: ${id}`);
-    } catch (error) { failed = true; console.error(`${t.name} 실패: ${(error as Error).message}`); }
+    } catch (error) {
+      // Both platforms sometimes publish yet answer with an error (Instagram 403 is common): look again before calling it a failure.
+      await new Promise(resolve => setTimeout(resolve, 15000));
+      if (await (t.ig ? alreadyPostedInstagram : alreadyPosted)(t.post.text,userId,token).catch(() => false)) { console.log(`${t.name} 발행 확인: 오류 응답(${(error as Error).message.slice(0, 80)})이 왔지만 실제로 올라갔습니다.`); continue; }
+      failed = true; console.error(`${t.name} 실패: ${(error as Error).message}`);
+    }
   }
   if (failed) process.exit(1);
 }

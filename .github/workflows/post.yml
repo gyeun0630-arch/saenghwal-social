@@ -2,7 +2,6 @@ name: Threads posts
 on:
   schedule:
     - cron: '0 23 * * *' # 08:00 KST (Threads + Instagram)
-    - cron: '0 1 * * *' # 10:00 KST
     - cron: '0 3 * * *' # 12:00 KST
     - cron: '0 6 * * *' # 15:00 KST
     - cron: '0 10 * * *' # 19:00 KST
@@ -13,7 +12,7 @@ on:
         description: 'Post kind'
         required: true
         type: choice
-        options: [health-daily, health-forenoon, health-noon, health-afternoon, health-evening, health-night, ig-health-daily, cheongyak-morning, cheongyak-forenoon, cheongyak-noon, cheongyak-afternoon, cheongyak-evening, cheongyak-night, jiwon-morning, jiwon-forenoon, jiwon-noon, jiwon-afternoon, jiwon-evening, jiwon-night, cheongyak-weekly, jiwon-deadlines, yakguk-holiday]
+        options: [health-daily, health-noon, health-afternoon, health-evening, health-night, ig-health-daily, cheongyak-morning, cheongyak-noon, cheongyak-afternoon, cheongyak-evening, cheongyak-night, jiwon-morning, jiwon-noon, jiwon-afternoon, jiwon-evening, jiwon-night, cheongyak-weekly, jiwon-deadlines, yakguk-holiday]
       date:
         description: 'Prepared post date (YYYY-MM-DD, empty = today; re-post a missed one)'
         required: false
@@ -44,7 +43,7 @@ jobs:
           if [ -n "$INPUT_KIND" ]; then kind="$INPUT_KIND"; cy=""; jw="";
           else
             case "$SCHEDULE" in
-              '0 1 * * *') slot=forenoon;; '0 3 * * *') slot=noon;; '0 6 * * *') slot=afternoon;;
+              '0 3 * * *') slot=noon;; '0 6 * * *') slot=afternoon;;
               '0 10 * * *') slot=evening;; '30 12 * * *') slot=night;; *) slot=morning;;
             esac
             kind=health-$slot; [ "$slot" = morning ] && kind=health-daily; cy=cheongyak-$slot; jw=jiwon-$slot; fi
