@@ -71,7 +71,7 @@ async function writeSchedule() {
     if (!existsSync(file)) continue;
     const p = JSON.parse(await readFile(file,'utf8')) as PlannedPost;
     rows.push(`| ${date}(${weekday(date)}) | ${time} | ${p.title} | ${p.status === 'skip' || !p.threads ? '⏸ 안 올림' : '✅ 예약'} | ${p.threads ? 'O' : '-'} | ${p.instagram ? 'O' : '-'} |`);
-    if (time === '19:00') rows.push(`| ${date}(${weekday(date)}) | ${REEL_TIME} | 🎬 ${existsSync(`${reelPath(date)}.json`) ? (JSON.parse(await readFile(`${reelPath(date)}.json`,'utf8')) as {quiz:{lines:string[]}}).quiz.lines.join(' ') : '퀴즈 릴스 (전날 저녁 8시에 만들어짐)'} | ${existsSync(`${reelPath(date)}.mp4`) ? '✅ 예약' : '⏳ 만드는 중'} | O | O |`);
+    if (time === '19:00' && date >= '2026-11-02') rows.push(`| ${date}(${weekday(date)}) | ${REEL_TIME} | 🎬 ${existsSync(`${reelPath(date)}.json`) ? (JSON.parse(await readFile(`${reelPath(date)}.json`,'utf8')) as {quiz:{lines:string[]}}).quiz.lines.join(' ') : '퀴즈 릴스 (전날 저녁 8시에 만들어짐)'} | ${existsSync(`${reelPath(date)}.mp4`) ? '✅ 예약' : '⏳ 만드는 중'} | O | O |`);
   }
   await mkdir(preview,{recursive:true});
   await writeFile(join(preview,'일정표.md'),[
