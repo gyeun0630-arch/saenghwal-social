@@ -33,7 +33,7 @@ export function quizFromIngredient(e:{type:string;title:string;facts:string[]}):
 // 생활청약·생활지원 posts from each site's /feed/daily.json (facts are "label: value" rows or "name (detail)" list rows).
 export type SitePost={title:string;hook:string;facts:string[];pageUrl:string};
 const fact=(p:SitePost,label:string)=>p.facts.find(f=>f.startsWith(`${label}: `))?.slice(label.length+2).trim()??'';
-const short=(name:string)=>name.replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim();
+const short=(name:string)=>name.replace(/\s*(추가)?입주자\s*모집\s*공고/g,'').replace(/\s*\(.*?\)\s*/g,' ').replace(/\s+/g,' ').trim();
 const over=(n:number,unit:string)=>n>=200?`${Math.floor((n-1)/100)*100}${unit}`:n>=20?`${Math.floor((n-1)/10)*10}${unit}`:`${n-1}${unit}`;
 // The number in a list title ("… 접수 마감 8곳", "… 지원금 41개") becomes "N-1 넘을까?" with the exact count as the answer.
 function countQuiz(p:SitePost,unit:'곳'|'개',subject:string,point:Quiz['point']):Quiz|null {
