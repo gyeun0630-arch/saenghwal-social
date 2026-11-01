@@ -1,7 +1,7 @@
 name: Daily reel
 on:
   schedule:
-    - cron: '0 11 * * *' # 20:00 KST: post today's kept reel, then make tomorrow's from today's most viewed post
+    - cron: '50 10 * * *' # 20:00 KST (ten minutes early; see post.yml): post today's kept reel, then make tomorrow's from today's most viewed post
   workflow_dispatch:
     inputs:
       date:

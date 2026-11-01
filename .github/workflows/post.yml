@@ -1,11 +1,12 @@
 name: Threads posts
 on:
   schedule:
-    - cron: '0 23 * * *' # 08:00 KST (Threads + Instagram)
-    - cron: '0 3 * * *' # 12:00 KST
-    - cron: '0 6 * * *' # 15:00 KST
-    - cron: '0 10 * * *' # 19:00 KST
-    - cron: '30 12 * * *' # 21:30 KST
+    # Ten minutes early and off the top of the hour: GitHub starts busy on-the-hour schedules 20–40 minutes late.
+    - cron: '50 22 * * *' # 08:00 KST (Threads + Instagram)
+    - cron: '50 2 * * *' # 12:00 KST
+    - cron: '50 5 * * *' # 15:00 KST
+    - cron: '50 9 * * *' # 19:00 KST
+    - cron: '20 12 * * *' # 21:30 KST
   workflow_dispatch:
     inputs:
       kind:
@@ -43,8 +44,8 @@ jobs:
           if [ -n "$INPUT_KIND" ]; then kind="$INPUT_KIND"; cy=""; jw="";
           else
             case "$SCHEDULE" in
-              '0 3 * * *') slot=noon;; '0 6 * * *') slot=afternoon;;
-              '0 10 * * *') slot=evening;; '30 12 * * *') slot=night;; *) slot=morning;;
+              '50 2 * * *') slot=noon;; '50 5 * * *') slot=afternoon;;
+              '50 9 * * *') slot=evening;; '20 12 * * *') slot=night;; *) slot=morning;;
             esac
             kind=health-$slot; [ "$slot" = morning ] && kind=health-daily; cy=cheongyak-$slot; jw=jiwon-$slot; fi
           echo "kind=$kind" >> "$GITHUB_OUTPUT"

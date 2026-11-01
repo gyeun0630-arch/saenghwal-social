@@ -1,0 +1,36 @@
+name: Missed post sweep
+on:
+  schedule:
+    - cron: '30 0-14 * * *' # every hour at :30, 09:30–23:30 KST
+  workflow_dispatch:
+permissions:
+  contents: read
+# Its own queue: a shared group would cancel a waiting scheduled post. The sweep waits 70+ minutes after each slot instead.
+concurrency:
+  group: sweep
+  cancel-in-progress: false
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx tsx src/sweep.ts
+        env:
+          POST_ENABLED: ${{ vars.POST_ENABLED }}
+          REELS_ENABLED: ${{ vars.REELS_ENABLED }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
+          INSTAGRAM_HEALTH_USER_ID: ${{ secrets.INSTAGRAM_HEALTH_USER_ID }}
+          INSTAGRAM_HEALTH_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_HEALTH_ACCESS_TOKEN }}
+          THREADS_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.THREADS_CHEONGYAK_ACCESS_TOKEN }}
+          INSTAGRAM_CHEONGYAK_USER_ID: ${{ secrets.INSTAGRAM_CHEONGYAK_USER_ID }}
+          INSTAGRAM_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_CHEONGYAK_ACCESS_TOKEN }}
+          THREADS_JIWON_ACCESS_TOKEN: ${{ secrets.THREADS_JIWON_ACCESS_TOKEN }}
+          INSTAGRAM_JIWON_USER_ID: ${{ secrets.INSTAGRAM_JIWON_USER_ID }}
+          INSTAGRAM_JIWON_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_JIWON_ACCESS_TOKEN }}
