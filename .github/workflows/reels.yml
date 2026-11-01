@@ -57,8 +57,9 @@ jobs:
         if: steps.gate.outputs.skip != '1'
         working-directory: reels
         env:
+          # Gemini voice only (user's choice, 2026-11-01): no Cloud TTS fallback, so every reel keeps the same tone.
+          # Over the daily free limit the job fails (GitHub emails the owner) and that day's reel is skipped.
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
         run: npx tsx scripts/render.ts --input=out/pick.json --out=out/reel.mp4
       # Always kept for 7 days so the reel can be watched before (or instead of) publishing.
       - uses: actions/upload-artifact@v4

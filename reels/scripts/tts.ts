@@ -46,10 +46,12 @@ export async function synthesize(lines:string[],dir:string,keys:{gemini?:string;
     try {
       const pcm=await gemini(`${STYLE}. 아래 문장들을 순서대로 읽고, 문장과 문장 사이에는 반 박자씩 확실히 쉬어 주세요.\n${lines.join('\n')}`,keys.gemini);
       clips=splitAtPauses(pcm,lines.length)?.map(c=>wav(trim(c)))??null;
+      // One more Gemini read when the first ran the lines together (only then falls back, if Cloud TTS is configured).
+      if (!clips) clips=splitAtPauses(await gemini(`${STYLE}. 아래 문장들을 순서대로 읽고, 문장 사이에는 꼭 한 박자씩 쉬어 주세요.\n${lines.join('\n')}`,keys.gemini),lines.length)?.map(c=>wav(trim(c)))??null;
       if (!clips) console.warn('Gemini read had too few pauses; using Cloud TTS clips');
     } catch (error) { if (!keys.cloud) throw error; console.warn(`${(error as Error).message.slice(0,120)}; using Cloud TTS clips`); }
   }
-  if (!clips) { if (!keys.cloud) throw new Error('No usable TTS'); clips=[]; for (const text of lines) clips.push(await cloud(text,keys.cloud)); }
+  if (!clips) { if (!keys.cloud) throw new Error('Gemini 목소리를 만들지 못했습니다(하루 무료 10회 초과일 수 있음). 오늘 릴스는 건너뜁니다.'); clips=[]; for (const text of lines) clips.push(await cloud(text,keys.cloud)); }
   const out:number[]=[];
   for (const [i,audio] of clips.entries()) { await writeFile(join(dir,`${i}.wav`),audio); out.push((audio.length-44)/(24000*2)); }
   return out;
