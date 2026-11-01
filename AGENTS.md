@@ -16,6 +16,10 @@
 3. 빠진 글은 `bash scripts/repost.sh <날짜>:<kind> ...`로 하나씩 다시 올린다(Threads만). Instagram만 다시 올릴 때는 post.yml을 수동 실행하며 `kind`, `date`, `only=instagram` 입력을 준다. 20시간이 지난 글은 중복 방지가 안 걸리니 실제 게시 여부를 먼저 확인한다.
    - kind: `health-daily`(건강 아침), `health-noon|afternoon|evening|night`, `cheongyak-<slot>`, `jiwon-<slot>`.
 
+## 매주 점검 (토·일)
+- 다음 주 준비 글 확인, Actions "Recent posts"로 성과표(팔로워·시간대별 조회·상위 글) 확인.
+- 사이트 방문자(Vercel Analytics)와 애드센스 상태(2026-11-01 검토 요청, ca-pub-7232942608990271)를 사용자와 같이 확인.
+
 ## 알려진 오류와 처리
 - Threads 400 "could not be fetched", "children ... invalid/expired", "cannot be found": 일시 오류. `src/threads.ts`가 미디어 전체를 다시 만들고 발행을 기다렸다 재시도한다. 게시 전에 카드 이미지를 한 번 불러 캐시를 데워 둔다(`src/cli.ts`).
 - 오류 응답 뒤 실제로 올라간 경우 `cli.ts`가 15초 뒤 다시 확인해 `발행 확인`으로 기록한다.
