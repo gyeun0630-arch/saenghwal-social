@@ -48,6 +48,20 @@ async function writePreview(post:PlannedPost) {
   await writeFile(join(dir,'글_인스타.txt'),post.instagram?.text ?? '(인스타에는 올리지 않음)');
 }
 
+// Quiz reel kept for that day by the reel job (content/reels/<date>/<account>.mp4|json), posted at 20:00.
+const REEL_TIME = '20:00', REEL_FOLDER = '릴스_20시';
+const reelPath = (date:string) => join(root,'content','reels',date,account);
+async function writeReelPreview(date:string) {
+  const base = reelPath(date);
+  if (!existsSync(`${base}.mp4`) || !existsSync(`${base}.json`)) return;
+  const reel = JSON.parse(await readFile(`${base}.json`,'utf8')) as {caption:{threads:string;instagram:string}};
+  const dir = join(preview,`${date}(${weekday(date)})`,REEL_FOLDER);
+  await mkdir(dir,{recursive:true});
+  await writeFile(join(dir,'릴스.mp4'),await readFile(`${base}.mp4`));
+  await writeFile(join(dir,'글_Threads.txt'),reel.caption.threads);
+  await writeFile(join(dir,'글_인스타.txt'),reel.caption.instagram);
+}
+
 async function writeSchedule() {
   const dir = contentDir(root,account);
   const dates = existsSync(dir) ? (await readdir(dir)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort() : [];
@@ -57,11 +71,12 @@ async function writeSchedule() {
     if (!existsSync(file)) continue;
     const p = JSON.parse(await readFile(file,'utf8')) as PlannedPost;
     rows.push(`| ${date}(${weekday(date)}) | ${time} | ${p.title} | ${p.status === 'skip' || !p.threads ? '⏸ 안 올림' : '✅ 예약'} | ${p.threads ? 'O' : '-'} | ${p.instagram ? 'O' : '-'} |`);
+    if (time === '19:00') rows.push(`| ${date}(${weekday(date)}) | ${REEL_TIME} | 🎬 ${existsSync(`${reelPath(date)}.json`) ? (JSON.parse(await readFile(`${reelPath(date)}.json`,'utf8')) as {quiz:{lines:string[]}}).quiz.lines.join(' ') : '퀴즈 릴스 (전날 저녁 8시에 만들어짐)'} | ${existsSync(`${reelPath(date)}.mp4`) ? '✅ 예약' : '⏳ 만드는 중'} | O | O |`);
   }
   await mkdir(preview,{recursive:true});
   await writeFile(join(preview,'일정표.md'),[
     `# ${cfg.name} 업로드 일정표`,'',
-    '날짜 폴더 안에 시간대별 카드 이미지와 글이 있어요. 고칠 게 있으면 Claude에게 "26일 점심 빼줘", "27일 아침 첫 줄 바꿔줘"처럼 말하면 돼요.','',
+    '날짜 폴더 안에 시간대별 카드 이미지와 글, 그리고 저녁 8시 퀴즈 릴스(릴스_20시 폴더)가 있어요. 릴스는 전날 저녁 8시에 만들어져요. 고칠 게 있으면 Claude에게 "26일 점심 빼줘", "27일 아침 첫 줄 바꿔줘"처럼 말하면 돼요.','',
     '| 날짜 | 시간 | 내용 | 상태 | Threads | 인스타 |','|---|---|---|---|---|---|',...rows,'',
   ].join('\n'));
 }
@@ -72,6 +87,7 @@ for (let i = 0; i < days; i++) {
   const res = await fetch(`${DAILY_FEEDS[account]}?date=${date}`);
   if (!res.ok) { console.log(`${date}: 피드 HTTP ${res.status} — 건너뜀`); continue; }
   const feed = await res.json();
+  await writeReelPreview(date);
   for (const post of build(feed,date)) {
     const file = contentPath(root,date,post.slot,account);
     // An existing post may carry the user's edits or a skip; keep it unless --force=true.
