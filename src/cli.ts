@@ -1,7 +1,7 @@
 import {composeSlot,DAILY_FEEDS,toInstagram,composeCheongyak,composeJiwon,composeYakguk,composeHealth,composeDaily,composeInstagramHealth,type DailyFeed,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
 import {publish,alreadyPosted} from './threads.js';
 import {publishInstagram,alreadyPostedInstagram} from './instagram.js';
-import {loadPlanned,SLOTS,type Account} from './planned.js';
+import {loadPlanned,postsToInstagram,SLOTS,type Account} from './planned.js';
 import {resolve} from 'node:path';
 const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://health.saenghwal.kr/feed/holidays.json','health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','ig-health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json',...Object.fromEntries((['health','cheongyak','jiwon'] as const).flatMap(a => SLOTS.filter(s => a !== 'health' || s.slot !== 'morning').map(s => [`${a}-${s.slot}`,DAILY_FEEDS[a]])))} as Record<Kind,string>;
 const action = process.argv[2];
@@ -49,6 +49,7 @@ else {
   await Promise.all([...new Set(targets.flatMap(t => t.post?.images ?? []))].map(url => fetch(url,{signal:AbortSignal.timeout(60000)}).then(r => r.arrayBuffer(),() => null)));
   for (const t of targets) {
     if (process.env.POST_ONLY && t.name.toLowerCase() !== process.env.POST_ONLY.toLowerCase()) continue;
+    if (t.ig && !postsToInstagram(slot,process.env.POST_ONLY)) { console.log('Instagram: 이 시간대는 Threads에만 올려 건너뜁니다.'); continue; }
     // Threads posts as the token's own account ("me"), so a mistyped user-id secret cannot break posting.
     const token = process.env[`${t.prefix}_ACCESS_TOKEN`] ?? '', userId = t.ig ? process.env[`${t.prefix}_USER_ID`] ?? '' : token && 'me';
     if (!t.post) { console.log(`${t.name}: 올릴 형식이 없어 건너뜁니다.`); continue; }

@@ -13,6 +13,16 @@ export const SLOTS: {slot:Slot;time:string;folder:string}[] = [
   {slot:'evening',time:'19:00',folder:'4_저녁_19시'},
   {slot:'night',time:'21:30',folder:'5_밤_21시30분'},
 ];
+// Instagram gets only these two card slots (since 2026-11-24); the other three go to Threads only.
+export const INSTAGRAM_SLOTS: Slot[] = ['noon','evening'];
+// Whether a run for this slot may post to Instagram; an explicit only=instagram (manual re-post) always may. Slot-less kinds (weekly lists, ig-health-daily) are unchanged.
+export const postsToInstagram = (slot:Slot|undefined,only?:string) => !slot || INSTAGRAM_SLOTS.includes(slot) || only?.toLowerCase() === 'instagram';
+// Two reels a day since 2026-11-24, both made from the same source day's posts: 20:00 from the most viewed, 12:30 from the runner-up (so a day never repeats a post).
+// Kept as content/reels/<date>/<account><suffix>.mp4|json.
+export const REEL_SLOTS = [
+  {key:'midday',time:'12:30',suffix:'-1230',folder:'릴스_12시30분',rank:2},
+  {key:'evening',time:'20:00',suffix:'',folder:'릴스_20시',rank:1},
+] as const;
 // health keeps its original content/<date>/… layout; other accounts live under content/<account>/<date>/….
 export const contentDir = (root:string,account:Account='health') => account === 'health' ? join(root,'content') : join(root,'content',account);
 export const contentPath = (root:string,date:string,slot:Slot,account:Account='health') => join(contentDir(root,account),date,slot,'post.json');

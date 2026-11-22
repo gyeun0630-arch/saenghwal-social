@@ -2,7 +2,7 @@ name: Threads posts
 on:
   schedule:
     # Ten minutes early and off the top of the hour: GitHub starts busy on-the-hour schedules 20–40 minutes late.
-    - cron: '50 22 * * *' # 08:00 KST (Threads + Instagram)
+    - cron: '50 22 * * *' # 08:00 KST (Threads only; Instagram gets only the 12:00 and 19:00 slots, see src/planned.ts)
     - cron: '50 2 * * *' # 12:00 KST
     - cron: '50 5 * * *' # 15:00 KST
     - cron: '50 9 * * *' # 19:00 KST

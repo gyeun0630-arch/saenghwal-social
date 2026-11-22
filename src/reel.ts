@@ -1,4 +1,4 @@
-// Daily quiz reel per account (20:00 KST): yesterday's posts are compared by Threads + Instagram views, and the most
+// Daily quiz reels per account (12:30 and 20:00 KST; --rank=2 makes the 12:30 one): yesterday's posts are compared by Threads + Instagram views, and the most
 // viewed one that can become a quiz is rendered (reels/) and published as a Reel. --account=health|cheongyak|jiwon.
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {put,del} from '@vercel/blob';
@@ -51,9 +51,11 @@ export function quizFor(feed: unknown, slot: Slot, account: Account = 'health'):
 const pageOf = (feed: unknown, slot: Slot) => ((feed as Record<string,{pageUrl?:string}|null|undefined>)[slot]?.pageUrl) ?? '';
 
 // Most viewed slot that can become a quiz (holiday evenings, audience lists cannot); ties and an all-zero day go to the earlier slot.
-export function choose(views: Partial<Record<Slot,number>>, feed: unknown, account: Account = 'health'): {slot:Slot;quiz:Quiz} | null {
-  for (const slot of [...SLOTS].sort((a,b) => (views[b] ?? 0) - (views[a] ?? 0))) { const quiz = quizFor(feed,slot,account); if (quiz) return {slot,quiz}; }
-  return null;
+// rank 2 = the runner-up (the 12:30 reel), so the two reels of one day never come from the same post; null when there is no runner-up.
+export function choose(views: Partial<Record<Slot,number>>, feed: unknown, account: Account = 'health', rank = 1): {slot:Slot;quiz:Quiz} | null {
+  const usable: {slot:Slot;quiz:Quiz}[] = [];
+  for (const slot of [...SLOTS].sort((a,b) => (views[b] ?? 0) - (views[a] ?? 0))) { const quiz = quizFor(feed,slot,account); if (quiz) usable.push({slot,quiz}); }
+  return usable[rank - 1] ?? null;
 }
 
 // The hook leads (Instagram shows ~125 characters before "more"); one call to action, five hashtags at most.
@@ -110,7 +112,7 @@ export async function publishInstagramReel(caption: string, videoUrl: string, us
   return call(`${igBase}/${encodeURIComponent(userId)}/media_publish`, token, {creation_id:id}, fetcher);
 }
 
-async function pick(date: string, out: string, account: Account) {
+async function pick(date: string, out: string, account: Account, rank = 1) {
   const res = await fetch(`${DAILY_FEEDS[account]}?date=${date}`);
   if (!res.ok) throw new Error(`피드 HTTP ${res.status}`);
   const feed = await res.json() as {date:string};
@@ -133,11 +135,11 @@ async function pick(date: string, out: string, account: Account) {
     for (const slot of SLOTS) for (const id of ids[slot]) total[slot] = (total[slot] ?? 0) + await p.views(id,p.token);
     console.log(`${p.name}: ${SLOTS.filter(s => ids[s].length).map(s => `${s} ${ids[s].length}개`).join(' · ') || '찾은 글 없음'}`);
   }
-  const chosen = choose(total,feed,account);
-  if (!chosen) throw new Error('릴스로 만들 글이 없습니다.');
-  console.log(`조회수 ${SLOTS.filter(s => s in total).map(s => `${s} ${total[s]}`).join(' · ')} → ${chosen.slot} 선택: ${chosen.quiz.lines.join(' ')}`);
+  const chosen = choose(total,feed,account,rank);
+  if (!chosen) throw new Error(`릴스로 만들 글이 없습니다(${rank}순위).`);
+  console.log(`조회수 ${SLOTS.filter(s => s in total).map(s => `${s} ${total[s]}`).join(' · ')} → ${rank}순위 ${chosen.slot} 선택: ${chosen.quiz.lines.join(' ')}`);
   await mkdir(out.replace(/[\\/][^\\/]*$/, '') || '.', {recursive:true});
-  await writeFile(out, JSON.stringify({account, date, slot:chosen.slot, views:total, quiz:chosen.quiz, caption:reelCaption(chosen.quiz,pageOf(feed,chosen.slot),BRANDS[account])}, null, 2));
+  await writeFile(out, JSON.stringify({account, date, rank, slot:chosen.slot, views:total, quiz:chosen.quiz, caption:reelCaption(chosen.quiz,pageOf(feed,chosen.slot),BRANDS[account])}, null, 2));
 }
 
 async function post(input: string, videoUrl: string): Promise<boolean> {
@@ -166,7 +168,7 @@ async function post(input: string, videoUrl: string): Promise<boolean> {
 if (process.argv[1]?.endsWith('reel.ts')) {
   const args = Object.fromEntries(process.argv.slice(3).filter(x => x.startsWith('--')).map(x => [x.slice(2, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));
   const yesterday = kstDay(new Date(Date.now() - 86400000).toISOString());
-  if (process.argv[2] === 'pick') await pick(args.date || yesterday, args.out || 'reels/out/pick.json', (args.account || 'health') as Account);
+  if (process.argv[2] === 'pick') await pick(args.date || yesterday, args.out || 'reels/out/pick.json', (args.account || 'health') as Account, Number(args.rank) === 2 ? 2 : 1);
   else if (process.argv[2] === 'post') {
     if (process.env.REELS_ENABLED !== '1') { console.log('REELS_ENABLED=1이 아니어서 업로드하지 않았습니다.'); process.exit(0); }
     // The MP4 sits in public Vercel Blob storage only while Threads and Instagram fetch it, then is deleted.
@@ -177,5 +179,5 @@ if (process.argv[1]?.endsWith('reel.ts')) {
     try { failed = await post(args.input || 'reels/out/pick.json', blob.url); }
     finally { await del(blob.url, {token}).catch(() => console.log('임시 영상 삭제 실패(다음 실행에 영향 없음)')); }
     if (failed) process.exit(1);
-  } else throw new Error('사용법: tsx src/reel.ts pick [--account=health|cheongyak|jiwon] [--date=YYYY-MM-DD] | post [--file=reels/out/reel.mp4]');
+  } else throw new Error('사용법: tsx src/reel.ts pick [--account=health|cheongyak|jiwon] [--date=YYYY-MM-DD] [--rank=1|2] | post [--file=reels/out/reel.mp4]');
 }

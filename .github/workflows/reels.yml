@@ -1,7 +1,8 @@
 name: Daily reel
 on:
   schedule:
-    - cron: '50 10 * * *' # 20:00 KST (ten minutes early; see post.yml): post today's kept reel, then make tomorrow's from today's most viewed post
+    - cron: '20 3 * * *' # 12:30 KST (ten minutes early; see post.yml): post today's kept 12:30 reel (made yesterday from the runner-up post)
+    - cron: '50 10 * * *' # 20:00 KST: post today's kept 20:00 reel, then make tomorrow's two reels from today's most viewed (20:00) and second most viewed (12:30) posts
   workflow_dispatch:
     inputs:
       date:
@@ -9,6 +10,9 @@ on:
         required: false
       account:
         description: 'One account only (health, cheongyak, jiwon; empty = all three)'
+        required: false
+      slot:
+        description: 'Which reel time a manual run posts (midday = 12:30, evening = 20:00; empty = evening)'
         required: false
       prepare_for:
         description: 'Only make a reel and keep it for this publish day (YYYY-MM-DD); nothing is posted'
@@ -23,36 +27,51 @@ jobs:
       fail-fast: false
       max-parallel: 1 # one TTS request at a time (Gemini free tier) and one commit at a time
       matrix:
-        account: [health, cheongyak, jiwon]
+        # Evening (20:00) reels first so the time-critical ones run before the 12:30 reels are prepared.
+        include:
+          - {account: health, slot: evening}
+          - {account: cheongyak, slot: evening}
+          - {account: jiwon, slot: evening}
+          - {account: health, slot: midday}
+          - {account: cheongyak, slot: midday}
+          - {account: jiwon, slot: midday}
     env:
-      REELS_START: '2026-11-02' # first publish day the user chose
+      REELS_START: '2026-11-02' # first publish day the user chose (the 12:30 reel starts 2026-11-24, when its first one is kept)
     steps:
       - uses: actions/checkout@v4
-      # post: prepared (the reel kept for today) | render (none kept: make one from yesterday and post it) | skip
-      # make: the day to keep a new reel for (tomorrow on the schedule), unless one is already kept
+      # Each matrix entry is one reel: evening = content/reels/<day>/<account>.*, midday (12:30) = <account>-1230.*; midday comes from the runner-up post (rank 2).
+      # post: prepared (the reel kept for today) | render (none kept: make one from yesterday and post it) | skip; an entry posts only on its own time's run
+      # make: the day to keep a new reel for (tomorrow, made by the 20:00 run only), unless one is already kept
       - name: Choose what to do
         id: gate
         env:
           ONLY: ${{ inputs.account }}
           PREPARE_FOR: ${{ inputs.prepare_for }}
           INPUT_DATE: ${{ inputs.date }}
+          INPUT_SLOT: ${{ inputs.slot }}
+          SCHEDULE: ${{ github.event.schedule }}
           REELS_ENABLED: ${{ vars.REELS_ENABLED }}
           A: ${{ matrix.account }}
+          S: ${{ matrix.slot }}
         run: |
           today=$(TZ=Asia/Seoul date +%F); yesterday=$(TZ=Asia/Seoul date -d yesterday +%F); tomorrow=$(TZ=Asia/Seoul date -d tomorrow +%F)
-          kept="content/reels/$today/$A"
+          # Which reel time this run is for: the 12:30 cron, or a manual run's slot input; everything else is the 20:00 run.
+          run=evening; [ "$SCHEDULE" = '20 3 * * *' ] && run=midday; [ -n "$INPUT_SLOT" ] && run="$INPUT_SLOT"
+          name="$A"; rank=1; [ "$S" = midday ] && name="$A-1230" && rank=2
+          kept="content/reels/$today/$name"
           if [ -n "$ONLY" ] && [ "$ONLY" != "$A" ]; then post=skip; make=""
           elif [ -n "$PREPARE_FOR" ]; then post=skip; make="$PREPARE_FOR"
           else
-            if [[ "$today" < "$REELS_START" ]] || [ "$REELS_ENABLED" != "1" ]; then post=skip
+            if [[ "$today" < "$REELS_START" ]] || [ "$REELS_ENABLED" != "1" ] || [ "$run" != "$S" ]; then post=skip
             elif [ -f "$kept.mp4" ] && [ -f "$kept.json" ]; then post=prepared
             else post=render; fi
-            make="$tomorrow"
+            make=""; [ "$run" = evening ] && make="$tomorrow"
           fi
-          [ -n "$make" ] && [ -f "content/reels/$make/$A.mp4" ] && make=""
+          [ -n "$make" ] && [ -f "content/reels/$make/$name.mp4" ] && make=""
           echo "post=$post" >> "$GITHUB_OUTPUT"; echo "kept=$kept" >> "$GITHUB_OUTPUT"; echo "make=$make" >> "$GITHUB_OUTPUT"
           echo "src=${INPUT_DATE:-$today}" >> "$GITHUB_OUTPUT"; echo "yesterday=$yesterday" >> "$GITHUB_OUTPUT"
-          echo "$A: post=$post make=${make:-none} ($today)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"; echo "rank=$rank" >> "$GITHUB_OUTPUT"
+          echo "$name: post=$post make=${make:-none} rank=$rank ($today)"
       - uses: actions/setup-node@v4
         if: steps.gate.outputs.post != 'skip' || steps.gate.outputs.make != ''
         with:
@@ -80,7 +99,7 @@ jobs:
           # Over the daily free limit the job fails (GitHub emails the owner) and that reel is skipped.
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          npx tsx src/reel.ts pick --account=${{ matrix.account }} --date=${{ steps.gate.outputs.yesterday }} --out=reels/out/pick.json
+          npx tsx src/reel.ts pick --account=${{ matrix.account }} --rank=${{ steps.gate.outputs.rank }} --date=${{ steps.gate.outputs.yesterday }} --out=reels/out/pick.json
           cd reels && npx tsx scripts/render.ts --input=out/pick.json --out=out/reel.mp4
       - name: Publish to Threads and Instagram
         if: steps.gate.outputs.post != 'skip'
@@ -112,13 +131,13 @@ jobs:
           INSTAGRAM_JIWON_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_JIWON_ACCESS_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          npx tsx src/reel.ts pick --account=${{ matrix.account }} --date=${{ steps.gate.outputs.src }} --out=reels/out/next.json
+          npx tsx src/reel.ts pick --account=${{ matrix.account }} --rank=${{ steps.gate.outputs.rank }} --date=${{ steps.gate.outputs.src }} --out=reels/out/next.json
           cd reels && npx tsx scripts/render.ts --input=out/next.json --out=out/next.mp4
       - name: Keep it for its publish day
         if: steps.gate.outputs.make != ''
         env:
           DAY: ${{ steps.gate.outputs.make }}
-          A: ${{ matrix.account }}
+          A: ${{ steps.gate.outputs.name }}
         run: |
           mkdir -p "content/reels/$DAY"
           cp reels/out/next.mp4 "content/reels/$DAY/$A.mp4"; cp reels/out/next.json "content/reels/$DAY/$A.json"
@@ -129,7 +148,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && (steps.gate.outputs.post == 'render' || steps.gate.outputs.make != '')
         with:
-          name: reel-${{ matrix.account }}
+          name: reel-${{ matrix.account }}-${{ matrix.slot }}
           path: reels/out/
           retention-days: 7
           if-no-files-found: ignore
