@@ -129,6 +129,29 @@ jobs:
         run: |
           if [ "$POST" = prepared ]; then npx tsx src/reel.ts post --input="$KEPT.json" --file="$KEPT.mp4"
           else npx tsx src/reel.ts post --input=reels/out/pick.json --file=reels/out/reel.mp4; fi
+      # Same MP4 as a YouTube Short once the reel is up. Does nothing until the YOUTUBE_* secrets exist; a failure never fails the reel job.
+      - name: Upload to YouTube Shorts
+        if: steps.gate.outputs.post != 'skip'
+        continue-on-error: true
+        env:
+          REELS_ENABLED: ${{ vars.REELS_ENABLED }}
+          YOUTUBE_PRIVACY: ${{ vars.YOUTUBE_PRIVACY }} # unlisted (default) | public
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_HEALTH_REFRESH_TOKEN: ${{ secrets.YOUTUBE_HEALTH_REFRESH_TOKEN }}
+          YOUTUBE_CHEONGYAK_REFRESH_TOKEN: ${{ secrets.YOUTUBE_CHEONGYAK_REFRESH_TOKEN }}
+          YOUTUBE_JIWON_REFRESH_TOKEN: ${{ secrets.YOUTUBE_JIWON_REFRESH_TOKEN }}
+          POST: ${{ steps.gate.outputs.post }}
+          KEPT: ${{ steps.gate.outputs.kept }}
+        run: |
+          in="$KEPT.json"; file="$KEPT.mp4"; [ "$POST" = prepared ] || { in=reels/out/pick.json; file=reels/out/reel.mp4; }
+          npx tsx src/youtube.ts upload --input="$in" --file="$file" --record="$KEPT.youtube.json"
+          # The videoId record is committed so a re-run (or the late GitHub schedule) never uploads the same reel twice.
+          if [ -f "$KEPT.youtube.json" ] && [ -n "$(git status --porcelain -- "$KEPT.youtube.json")" ]; then
+            git config user.name gyeun0630-arch; git config user.email 344261786+gyeun0630-arch@users.noreply.github.com
+            git add "$KEPT.youtube.json"; git commit -m "YouTube Short $(basename "$KEPT")"
+            for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
+          fi
       - name: Make the next reel
         if: steps.gate.outputs.make != ''
         env:
