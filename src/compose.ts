@@ -35,13 +35,13 @@ export function composeInstagramHealth(feed: DrugFeed, today: string): {text:str
   return { text: [...body, '', '💊 저장해 두고 필요할 때 꺼내 보세요', '📍 더 많은 약 정보·문 연 약국: 프로필 링크', ['#약정보', '#상비약', '#건강정보', '#오늘의약', '#생활건강', ...(item.ingredient && item.ingredient !== '-' ? [`#${item.ingredient.replace(/[^가-힣A-Za-z0-9]/g, '')}`] : [])].join(' ')].join('\n'), images: item.cardsJpg };
 }
 export type Affiliate = { url: string; prescription?: boolean };
-export const affiliateDisclosure = '이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.';
 export type CheongyakFeed = { weekStart: string; weekEnd: string; items: { name: string; region: string; receiptStart: string; receiptEnd: string; winnerDate: string; url: string }[] };
 export type JiwonFeed = { items: { name: string; agency: string; deadline: string; deadlineText: string; url: string }[] };
 export type YakgukFeed = { items: { date: string; name: string; url: string }[] };
 const note = '공공데이터 기준·최종 확인은 원 기관';
 const validUrl = (url: string) => /^https:\/\/[^\s]+$/.test(url);
-export function composeHealth(feed: DrugFeed, today: string, affiliate?: Affiliate, coupangEnabled = false): {text:string;images:string[]} | null {
+// 약 소개 글에는 쿠팡 링크·문구를 절대 붙이지 않는다(feed의 affiliate, COUPANG_ENABLED와 무관).
+export function composeHealth(feed: DrugFeed, today: string): {text:string;images:string[]} | null {
   const item = feed.item;
   if (feed.date !== today || !item || !validUrl(item.pageUrl) || !item.name?.trim()) return null;
   const images = (item.cardsJpg?.length ? item.cardsJpg : item.cards ?? []).filter(validUrl);
@@ -55,8 +55,6 @@ export function composeHealth(feed: DrugFeed, today: string, affiliate?: Affilia
   const ingredient = item.ingredient?.trim() && item.ingredient.trim() !== '-' ? [`성분 ${item.ingredient.trim()}`] : [];
   const head = item.hook?.trim() ? `💊 ${item.hook.trim()}` : `💊 ${name}, 언제·어떻게 ${topical ? '쓸까' : '먹을까'}?`;
   const tail = ['식약처 공식 자료 기준 · 복용 전 약사와 상의', item.pageUrl];
-  const link = affiliate ?? item.affiliate;
-  if (coupangEnabled && link && item.prescription === false && !link.prescription && validUrl(link.url) && link.url !== item.pageUrl) tail.push(link.url, affiliateDisclosure);
   tail.push('#약정보 #생활건강');
   const text = fitLines([head, ...ingredient].join('\n'), facts, tail);
   return text ? {text,images} : null;

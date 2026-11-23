@@ -32,7 +32,7 @@ async function fromFeed(): Promise<Target[]> {
     return [{name:'Threads',prefix:`THREADS_${prefix}`,post:pair.threads,ig:false},{name:'Instagram',prefix:`INSTAGRAM_${prefix}`,post:pair.instagram,ig:true}];
   }
   if (!data || typeof data !== 'object' || (kind === 'health-daily' || kind === 'ig-health-daily' ? !('item' in data) : kind === 'health-noon' || kind === 'health-evening' ? !('noon' in data) || !('evening' in data) : !('items' in data) || !Array.isArray(data.items))) throw new Error('피드 형식 오류');
-  const post = kind === 'cheongyak-weekly' ? composeCheongyak(data as CheongyakFeed) : kind === 'jiwon-deadlines' ? composeJiwon(data as JiwonFeed) : kind === 'yakguk-holiday' ? composeYakguk(data as YakgukFeed,today) : kind === 'health-noon' || kind === 'health-evening' ? composeDaily(data as DailyFeed,today,kind) : kind === 'ig-health-daily' ? composeInstagramHealth(data as DrugFeed,today) : composeHealth(data as DrugFeed,today,undefined,process.env.COUPANG_ENABLED === '1');
+  const post = kind === 'cheongyak-weekly' ? composeCheongyak(data as CheongyakFeed) : kind === 'jiwon-deadlines' ? composeJiwon(data as JiwonFeed) : kind === 'yakguk-holiday' ? composeYakguk(data as YakgukFeed,today) : kind === 'health-noon' || kind === 'health-evening' ? composeDaily(data as DailyFeed,today,kind) : kind === 'ig-health-daily' ? composeInstagramHealth(data as DrugFeed,today) : composeHealth(data as DrugFeed,today);
   if (!post) { console.log('게시할 항목이 없습니다.'); process.exit(0); }
   const payload = typeof post === 'string' ? {text:post,images:[]} : post;
   // Health slots post to Threads and Instagram together; each platform has its own duplicate guard and failure.
