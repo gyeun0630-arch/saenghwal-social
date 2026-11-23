@@ -1,0 +1,11 @@
+name = "sns-trigger"
+main = "worker.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+# UTC. :00 = 08:00·12:00·15:00·19:00·20:00 KST, :30 = 12:30·21:30 KST (two triggers fit the free plan's limit).
+[triggers]
+crons = ["0 23,3,6,10,11 * * *", "30 3,12 * * *"]
+
+[observability]
+enabled = true

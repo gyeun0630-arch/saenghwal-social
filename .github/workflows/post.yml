@@ -10,8 +10,8 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: 'Post kind'
-        required: true
+        description: 'Post kind (empty with slot = the scheduled three-account post)'
+        required: false
         type: choice
         options: [health-daily, health-noon, health-afternoon, health-evening, health-night, ig-health-daily, cheongyak-morning, cheongyak-noon, cheongyak-afternoon, cheongyak-evening, cheongyak-night, jiwon-morning, jiwon-noon, jiwon-afternoon, jiwon-evening, jiwon-night, cheongyak-weekly, jiwon-deadlines, yakguk-holiday]
       date:
@@ -22,8 +22,16 @@ on:
         description: 'Post to one platform only (threads or instagram; empty = both)'
         required: false
         type: string
+      slot:
+        description: 'Run a scheduled slot now (morning, noon, afternoon, evening, night); used by the on-time trigger (Cloudflare worker sns-trigger)'
+        required: false
+        type: string
 permissions:
   contents: read
+# One run per slot at a time: the on-time trigger and the late GitHub schedule for the same slot queue up, so the second sees the first's posts and skips them.
+concurrency:
+  group: post-${{ inputs.slot || fromJSON('{"50 22 * * *":"morning","50 2 * * *":"noon","50 5 * * *":"afternoon","50 9 * * *":"evening","20 12 * * *":"night"}')[github.event.schedule] || github.run_id }}
+  cancel-in-progress: false
 jobs:
   post:
     runs-on: ubuntu-latest
@@ -38,20 +46,31 @@ jobs:
         id: select
         env:
           INPUT_KIND: ${{ inputs.kind }}
+          INPUT_SLOT: ${{ inputs.slot }}
+          EVENT: ${{ github.event_name }}
+          PRECISE_TRIGGER: ${{ vars.PRECISE_TRIGGER }}
           SCHEDULE: ${{ github.event.schedule }}
         run: |
           # Each scheduled slot posts 생활건강, then 생활청약 (cy) and 생활지원 (jw); a manual run posts only the chosen kind.
           if [ -n "$INPUT_KIND" ]; then kind="$INPUT_KIND"; cy=""; jw="";
           else
-            case "$SCHEDULE" in
+            slot="$INPUT_SLOT"
+            [ -z "$slot" ] && case "$SCHEDULE" in
               '50 2 * * *') slot=noon;; '50 5 * * *') slot=afternoon;;
               '50 9 * * *') slot=evening;; '20 12 * * *') slot=night;; *) slot=morning;;
             esac
-            kind=health-$slot; [ "$slot" = morning ] && kind=health-daily; cy=cheongyak-$slot; jw=jiwon-$slot; fi
+            case "$slot" in morning) at=480;; noon) at=720;; afternoon) at=900;; evening) at=1140;; night) at=1290;; *) echo "unknown slot: $slot"; exit 1;; esac
+            now=$((10#$(TZ=Asia/Seoul date +%H) * 60 + 10#$(TZ=Asia/Seoul date +%M)))
+            # Once the on-time trigger runs (PRECISE_TRIGGER=1), a GitHub schedule that slipped past midnight would post the new day's $slot post hours early; skip it.
+            if [ "$EVENT" = schedule ] && [ "$PRECISE_TRIGGER" = 1 ] && [ "$now" -lt $((at - 30)) ]; then
+              echo "Yesterday's $slot schedule started after midnight: skipped."; slot=""; kind=""; cy=""; jw=""
+            else kind=health-$slot; [ "$slot" = morning ] && kind=health-daily; cy=cheongyak-$slot; jw=jiwon-$slot; fi
+          fi
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
           echo "cy=$cy" >> "$GITHUB_OUTPUT"
           echo "jw=$jw" >> "$GITHUB_OUTPUT"
       - name: Scheduled or manual post
+        if: steps.select.outputs.kind != ''
         env:
           POST_ENABLED: ${{ vars.POST_ENABLED }}
           POST_DATE: ${{ inputs.date }}

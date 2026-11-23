@@ -17,6 +17,10 @@ on:
       prepare_for:
         description: 'Only make a reel and keep it for this publish day (YYYY-MM-DD); nothing is posted'
         required: false
+# One run per reel time: the on-time trigger and the late GitHub schedule queue up, so the second skips what the first posted and kept.
+concurrency:
+  group: reel-${{ inputs.slot || (github.event.schedule == '20 3 * * *' && 'midday') || (github.event_name == 'schedule' && 'evening') || github.run_id }}
+  cancel-in-progress: false
 permissions:
   contents: write # finished reels are committed to content/reels/<day>/<account>.mp4|json
 jobs:
@@ -50,6 +54,8 @@ jobs:
           INPUT_DATE: ${{ inputs.date }}
           INPUT_SLOT: ${{ inputs.slot }}
           SCHEDULE: ${{ github.event.schedule }}
+          EVENT: ${{ github.event_name }}
+          PRECISE_TRIGGER: ${{ vars.PRECISE_TRIGGER }}
           REELS_ENABLED: ${{ vars.REELS_ENABLED }}
           A: ${{ matrix.account }}
           S: ${{ matrix.slot }}
@@ -59,7 +65,10 @@ jobs:
           run=evening; [ "$SCHEDULE" = '20 3 * * *' ] && run=midday; [ -n "$INPUT_SLOT" ] && run="$INPUT_SLOT"
           name="$A"; rank=1; [ "$S" = midday ] && name="$A-1230" && rank=2
           kept="content/reels/$today/$name"
-          if [ -n "$ONLY" ] && [ "$ONLY" != "$A" ]; then post=skip; make=""
+          at=1200; [ "$run" = midday ] && at=750; now=$((10#$(TZ=Asia/Seoul date +%H) * 60 + 10#$(TZ=Asia/Seoul date +%M)))
+          # Once the on-time trigger runs (PRECISE_TRIGGER=1), a GitHub schedule that slipped past midnight would post the new day's reel at dawn and make reels from a day with no posts yet; skip it.
+          if [ "$EVENT" = schedule ] && [ "$PRECISE_TRIGGER" = 1 ] && [ "$now" -lt $((at - 30)) ]; then post=skip; make=""; echo "Yesterday's $run schedule started after midnight: skipped."
+          elif [ -n "$ONLY" ] && [ "$ONLY" != "$A" ]; then post=skip; make=""
           elif [ -n "$PREPARE_FOR" ]; then post=skip; make="$PREPARE_FOR"
           else
             if [[ "$today" < "$REELS_START" ]] || [ "$REELS_ENABLED" != "1" ] || [ "$run" != "$S" ]; then post=skip
