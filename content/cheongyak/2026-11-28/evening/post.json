@@ -2,8 +2,24 @@
   "date": "2026-11-28",
   "slot": "evening",
   "time": "19:00",
-  "title": "(만들 수 없음)",
+  "title": "일주일 안에 접수 예정 9곳",
   "status": "ready",
-  "threads": null,
-  "instagram": null
+  "threads": {
+    "text": "🏠 일주일 안에 접수 예정 9곳\n✔ 고창 데시앙 2블록 (전북 · 11/30 시작)\n✔ 고창 데시앙 3블록 (전북 · 11/30 시작)\n✔ 고창 데시앙 2블록 (전북 · 11/30 시작)\n✔ 소사 휴먼빌 (경기 · 11/30 시작)\n청약홈 공공데이터 기준 · 최종 확인은 모집공고문\nhttps://cheongyak.saenghwal.kr/\n#청약 #아파트청약 #청약일정 #생활청약",
+    "images": [
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-28/evening/1",
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-28/evening/2",
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-28/evening/3",
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-28/evening/4"
+    ]
+  },
+  "instagram": {
+    "text": "🏠 일주일 안에 접수 예정 9곳\n✔ 고창 데시앙 2블록 (전북 · 11/30 시작)\n✔ 고창 데시앙 3블록 (전북 · 11/30 시작)\n✔ 고창 데시앙 2블록 (전북 · 11/30 시작)\n✔ 소사 휴먼빌 (경기 · 11/30 시작)\n청약홈 공공데이터 기준 · 최종 확인은 모집공고문\n📍 전국 청약 일정·당첨 발표: 프로필 링크\n\n🏠 저장해 두고 청약 일정 놓치지 마세요\n#청약 #아파트청약 #청약일정 #생활청약 #부동산 #청약정보",
+    "images": [
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-28/evening/1",
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-28/evening/2",
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-28/evening/3",
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-28/evening/4"
+    ]
+  }
 }
