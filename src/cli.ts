@@ -3,6 +3,8 @@ import {publish,alreadyPosted} from './threads.js';
 import {publishInstagram,alreadyPostedInstagram} from './instagram.js';
 import {loadPlanned,postsToInstagram,SLOTS,type Account} from './planned.js';
 import {resolve} from 'node:path';
+import {readFile} from 'node:fs/promises';
+import {pickCoupang,addCoupang,parseLinks} from './coupang.js';
 const feeds: Record<Kind,string> = {'cheongyak-weekly':'https://cheongyak.saenghwal.kr/feed/this-week.json','jiwon-deadlines':'https://jiwon.saenghwal.kr/feed/deadlines.json','yakguk-holiday':'https://health.saenghwal.kr/feed/holidays.json','health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json','ig-health-daily':'https://health.saenghwal.kr/feed/drug-of-day.json',...Object.fromEntries((['health','cheongyak','jiwon'] as const).flatMap(a => SLOTS.filter(s => a !== 'health' || s.slot !== 'morning').map(s => [`${a}-${s.slot}`,DAILY_FEEDS[a]])))} as Record<Kind,string>;
 const action = process.argv[2];
 const kind = process.argv.slice(3).find(x => x.startsWith('--kind='))?.slice(7) as Kind | undefined;
@@ -40,6 +42,24 @@ async function fromFeed(): Promise<Target[]> {
   if (!kind!.startsWith('health-')) return [{name:'Threads',prefix:'THREADS',post:payload,ig:false}];
   const ig = kind === 'health-daily' ? composeInstagramHealth(data as DrugFeed,today) : toInstagram(payload,(kind === 'health-noon' ? (data as DailyFeed).noon : (data as DailyFeed).evening).pageUrl);
   return [{name:'Threads',prefix:'THREADS_HEALTH',post:payload,ig:false},{name:'Instagram',prefix:'INSTAGRAM_HEALTH',post:ig,ig:true}];
+}
+
+// 쿠팡 링크: COUPANG_ENABLED=1이고 생활청약·생활지원 Threads 글이며, 그날 고른 한 개 글일 때만. 실패해도 원래 글은 그대로 올린다.
+const thread = targets.find(t => !t.ig);
+if (process.env.COUPANG_ENABLED === '1' && account !== 'health' && slot && thread?.post) {
+  try {
+    const root = resolve(import.meta.dirname,'..');
+    let feed: unknown;
+    const day = [];
+    for (const s of SLOTS) {
+      const p = await loadPlanned(root,today,s.slot,account);
+      if (!p) feed ??= await fetch(`${DAILY_FEEDS[account]}?date=${today}`).then(r => r.json());
+      day.push({slot:s.slot,text:p ? (p.status === 'skip' ? null : p.threads?.text ?? null) : composeSlot(account,feed,today,s.slot).threads?.text ?? null});
+    }
+    const pick = pickCoupang(account,day,today,parseLinks(await readFile(resolve(root,'coupang_links.csv'),'utf8')));
+    const text = pick?.slot === slot ? addCoupang(thread.post.text,pick.link) : null;
+    if (text) { thread.post = {...thread.post,text}; console.log(`쿠팡 링크 첨부: ${pick!.link.id}`); }
+  } catch (error) { console.log(`쿠팡 링크 건너뜀: ${(error as Error).message}`); }
 }
 
 if (action === 'draft') for (const t of targets) console.log(`--- ${t.name}\n${t.post ? [t.post.text,...t.post.images].join('\n') : '(없음)'}`);
