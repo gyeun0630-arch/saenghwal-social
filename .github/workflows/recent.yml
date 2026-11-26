@@ -1,6 +1,11 @@
 name: Recent posts
 on:
   workflow_dispatch:
+    inputs:
+      limit:
+        description: 'How many recent posts per account to list (max 100)'
+        required: false
+        default: '25'
 permissions:
   contents: read
 jobs:
@@ -21,7 +26,7 @@ jobs:
           INSTAGRAM_CHEONGYAK_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_CHEONGYAK_ACCESS_TOKEN }}
           THREADS_JIWON_ACCESS_TOKEN: ${{ secrets.THREADS_JIWON_ACCESS_TOKEN }}
           INSTAGRAM_JIWON_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_JIWON_ACCESS_TOKEN }}
-      - run: npm run recent
+      - run: npm run recent -- --limit=${{ inputs.limit || '25' }}
         env:
           THREADS_HEALTH_ACCESS_TOKEN: ${{ secrets.THREADS_HEALTH_ACCESS_TOKEN }}
           INSTAGRAM_HEALTH_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_HEALTH_ACCESS_TOKEN }}
