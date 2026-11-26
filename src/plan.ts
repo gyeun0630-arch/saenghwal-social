@@ -5,7 +5,7 @@
 import {mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
-import {SLOTS,REEL_SLOTS,INSTAGRAM_SLOTS,contentDir,contentPath,type Account,type PlannedPost} from './planned.js';
+import {SLOTS,REEL_SLOTS,INSTAGRAM_SLOTS,contentDir,contentPath,isEmptyPlanned,type Account,type PlannedPost} from './planned.js';
 import {composeSlot,DAILY_FEEDS} from './compose.js';
 
 const ACCOUNTS: Record<Account,{name:string;preview:string}> = {
@@ -88,6 +88,7 @@ async function writeSchedule() {
 }
 
 const from = args.from ?? addDays(kst(new Date()),1), days = Number(args.days ?? 7);
+const empty:string[] = [];
 for (let i = 0; i < days; i++) {
   const date = addDays(from,i);
   const res = await fetch(`${DAILY_FEEDS[account]}?date=${date}`);
@@ -96,8 +97,10 @@ for (let i = 0; i < days; i++) {
   for (const r of REEL_SLOTS) await writeReelPreview(date,r);
   for (const post of build(feed,date)) {
     const file = contentPath(root,date,post.slot,account);
-    // An existing post may carry the user's edits or a skip; keep it unless --force=true.
-    if (existsSync(file) && args.force !== 'true') { await writePreview(JSON.parse(await readFile(file,'utf8')) as PlannedPost); continue; }
+    // An existing post may carry the user's edits or a skip; keep it unless --force=true. An empty one ('(만들 수 없음)') has nothing to keep, so it is remade.
+    const kept = existsSync(file) ? JSON.parse(await readFile(file,'utf8')) as PlannedPost : null;
+    if (kept && !isEmptyPlanned(kept) && args.force !== 'true') { await writePreview(kept); continue; }
+    if (isEmptyPlanned(post)) empty.push(`${date} ${post.time}`);
     await mkdir(join(file,'..'),{recursive:true});
     await writeFile(file,JSON.stringify(post,null,2)+'\n');
     await writePreview(post);
@@ -105,3 +108,5 @@ for (let i = 0; i < days; i++) {
   }
 }
 await writeSchedule();
+// Empty slots are skipped on Threads unless the live feed has the item by then; the sweep fails on 2+ in a row today/tomorrow.
+console.log(empty.length ? `⚠ ${cfg.name} 빈 슬롯 ${empty.length}개(사이트에 아직 자료 없음): ${empty.join(', ')}` : `${cfg.name} 빈 슬롯 0개`);

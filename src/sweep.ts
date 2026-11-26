@@ -3,7 +3,7 @@
 // Fails (GitHub emails the owner) only when a post is still missing on the second sweep after its first try.
 import {execFileSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
-import {SLOTS,REEL_SLOTS,type Account} from './planned.js';
+import {SLOTS,REEL_SLOTS,loadPlanned,emptyRuns,type Account} from './planned.js';
 
 const now = new Date(Date.now() + 9 * 3600000), today = now.toISOString().slice(0,10), minutes = now.getUTCHours() * 60 + now.getUTCMinutes();
 const at = (time:string) => Number(time.slice(0,2)) * 60 + Number(time.slice(3));
@@ -24,4 +24,11 @@ for (const account of ['health','cheongyak','jiwon'] as Account[]) {
     if (process.env.REELS_ENABLED === '1' && existsSync(`${kept}.mp4`)) check(`${account} reel ${time}`, time, ['src/reel.ts','post',`--input=${kept}.json`,`--file=${kept}.mp4`], 130);
   }
 }
-if (stillMissing) { console.error('\n2시간 반이 지나도 올라가지 않은 글이 있습니다. 위 로그를 확인해 주세요.'); process.exit(1); }
+// Back-to-back empty prepared slots today/tomorrow (the 6-day 생활청약 gap posted nothing and still showed green): fail so it gets seen.
+const tomorrow = new Date(now.getTime() + 86400000).toISOString().slice(0,10);
+for (const account of ['health','cheongyak','jiwon'] as Account[]) {
+  const posts = [];
+  for (const date of [today,tomorrow]) for (const {slot} of SLOTS) posts.push({date,slot,post:await loadPlanned('.',date,slot,account)});
+  for (const run of emptyRuns(posts)) { stillMissing = true; console.log(`\n빈 예약 슬롯 ${run.length}개 연속 (${account}): ${run.join(', ')} → npm run plan -- --account=${account} --from=${today} --days=2 로 다시 만드세요.`); }
+}
+if (stillMissing) { console.error('\n2시간 반이 지나도 올라가지 않은 글이나 연속으로 빈 예약 슬롯이 있습니다. 위 로그를 확인해 주세요.'); process.exit(1); }

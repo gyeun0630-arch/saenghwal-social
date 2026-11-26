@@ -27,6 +27,15 @@ export const REEL_SLOTS = [
 export const contentDir = (root:string,account:Account='health') => account === 'health' ? join(root,'content') : join(root,'content',account);
 export const contentPath = (root:string,date:string,slot:Slot,account:Account='health') => join(contentDir(root,account),date,slot,'post.json');
 
+// A ready prepared post with no Threads text: made ('(만들 수 없음)') before the site had data for that slot.
+export const isEmptyPlanned = (p:PlannedPost|null) => !!p && p.status !== 'skip' && !p.threads;
+// Runs of 2+ back-to-back empty slots in [date, slot, post] order (only the dates passed in), e.g. the 6-day 생활청약 gap of 11/21–11/26.
+export const emptyRuns = (posts:{date:string;slot:Slot;post:PlannedPost|null}[]) => {
+  const runs:string[][] = []; let cur:string[] = [];
+  for (const p of [...posts,null]) { if (p && isEmptyPlanned(p.post)) cur.push(`${p.date} ${p.slot}`); else { if (cur.length >= 2) runs.push(cur); cur = []; } }
+  return runs;
+};
+
 export async function loadPlanned(root:string,date:string,slot:Slot,account:Account='health'):Promise<PlannedPost|null> {
   const file = contentPath(root,date,slot,account);
   return existsSync(file) ? JSON.parse(await readFile(file,'utf8')) as PlannedPost : null;

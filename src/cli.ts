@@ -1,7 +1,7 @@
 import {composeSlot,DAILY_FEEDS,toInstagram,composeCheongyak,composeJiwon,composeYakguk,composeHealth,composeDaily,composeInstagramHealth,type DailyFeed,type Kind,type CheongyakFeed,type JiwonFeed,type YakgukFeed,type DrugFeed} from './compose.js';
 import {publish,alreadyPosted} from './threads.js';
 import {publishInstagram,alreadyPostedInstagram} from './instagram.js';
-import {loadPlanned,postsToInstagram,SLOTS,type Account} from './planned.js';
+import {loadPlanned,isEmptyPlanned,postsToInstagram,SLOTS,type Account} from './planned.js';
 import {resolve} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {pickCoupang,addCoupang,parseLinks} from './coupang.js';
@@ -13,12 +13,20 @@ if (action === 'post' && process.env.POST_ENABLED !== '1') { console.log('POST_E
 // POST_DATE (manual runs only) re-posts a missed prepared post from an earlier day.
 const today = /^\d{4}-\d{2}-\d{2}$/.test(process.env.POST_DATE ?? '') ? process.env.POST_DATE! : new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 type Target = {name:string;prefix:string;post:{text:string;images:string[]}|null;ig:boolean};
+// A daily slot with nothing to post is a failure (red run, sweep e-mail), not a quiet success; weekly/holiday kinds may legitimately have nothing.
+const nothing: () => never = () => {
+  if (kind !== 'health-daily' && !SLOTS.some(s => kind!.endsWith(`-${s.slot}`))) { console.log('게시할 항목이 없습니다.'); process.exit(0); }
+  console.error('실패: 이 시간대에 올릴 글이 없습니다(예약 파일·사이트 피드 모두 비어 있음).'); process.exit(1);
+};
 
 // A post prepared by `npm run plan` (reviewed the evening before) wins over the live feed.
 const slot = kind === 'health-daily' ? 'morning' : SLOTS.find(s => kind.endsWith(`-${s.slot}`))?.slot;
 const account: Account = kind.startsWith('cheongyak-') ? 'cheongyak' : kind.startsWith('jiwon-') ? 'jiwon' : 'health';
 const prefix = account.toUpperCase();
-const planned = slot ? await loadPlanned(resolve(import.meta.dirname,'..'),today,slot,account) : null;
+const loaded = slot ? await loadPlanned(resolve(import.meta.dirname,'..'),today,slot,account) : null;
+// An empty prepared slot carries no edits to keep: build it from the live feed, which may have the data by now.
+if (isEmptyPlanned(loaded)) console.log(`예약 파일이 비어 있어(만들 수 없음) 사이트 피드로 다시 만듭니다: ${account} ${today} ${slot}`);
+const planned = isEmptyPlanned(loaded) ? null : loaded;
 if (planned?.status === 'skip') { console.log('예약 파일에서 "안 올림"으로 표시되어 건너뜁니다.'); process.exit(0); }
 if (planned) console.log(`예약 파일 사용: ${account} ${today} ${slot}`);
 const targets: Target[] = planned ? [{name:'Threads',prefix:`THREADS_${prefix}`,post:planned.threads,ig:false},{name:'Instagram',prefix:`INSTAGRAM_${prefix}`,post:planned.instagram,ig:true}] : await fromFeed();
@@ -30,12 +38,12 @@ async function fromFeed(): Promise<Target[]> {
   // Every slot except the original three health ones is built from /feed/daily.json the same way `npm run plan` builds it.
   if (account !== 'health' || slot === 'forenoon' || slot === 'afternoon' || slot === 'night') {
     const pair = composeSlot(account,data,today,slot!);
-    if (!pair) { console.log('게시할 항목이 없습니다.'); process.exit(0); }
+    if (!pair.threads) nothing();
     return [{name:'Threads',prefix:`THREADS_${prefix}`,post:pair.threads,ig:false},{name:'Instagram',prefix:`INSTAGRAM_${prefix}`,post:pair.instagram,ig:true}];
   }
   if (!data || typeof data !== 'object' || (kind === 'health-daily' || kind === 'ig-health-daily' ? !('item' in data) : kind === 'health-noon' || kind === 'health-evening' ? !('noon' in data) || !('evening' in data) : !('items' in data) || !Array.isArray(data.items))) throw new Error('피드 형식 오류');
   const post = kind === 'cheongyak-weekly' ? composeCheongyak(data as CheongyakFeed) : kind === 'jiwon-deadlines' ? composeJiwon(data as JiwonFeed) : kind === 'yakguk-holiday' ? composeYakguk(data as YakgukFeed,today) : kind === 'health-noon' || kind === 'health-evening' ? composeDaily(data as DailyFeed,today,kind) : kind === 'ig-health-daily' ? composeInstagramHealth(data as DrugFeed,today) : composeHealth(data as DrugFeed,today);
-  if (!post) { console.log('게시할 항목이 없습니다.'); process.exit(0); }
+  if (!post) nothing();
   const payload = typeof post === 'string' ? {text:post,images:[]} : post;
   // Health slots post to Threads and Instagram together; each platform has its own duplicate guard and failure.
   if (kind === 'ig-health-daily') return [{name:'Instagram',prefix:'INSTAGRAM_HEALTH',post:payload,ig:true}];

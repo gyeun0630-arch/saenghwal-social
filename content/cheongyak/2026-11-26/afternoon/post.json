@@ -2,8 +2,16 @@
   "date": "2026-11-26",
   "slot": "afternoon",
   "time": "15:00",
-  "title": "(만들 수 없음)",
+  "title": "11월 26일(목)부터 7일, 접수 마감 12곳",
   "status": "ready",
-  "threads": null,
+  "threads": {
+    "text": "🏠 11월 26일(목)부터 7일, 접수 마감 12곳\n✔ 해링턴 플레이스 문래 (서울 · 11/26 마감)\n✔ 시흥 거모 아테라 신혼희망타운 (경기 · 11/27 마감)\n✔ 경희궁 에피트 (서울 · 11/30 마감)\n✔ 더샵 천안라크원 (충남 · 12/2 마감)\n청약홈 공공데이터 기준 · 최종 확인은 모집공고문\nhttps://cheongyak.saenghwal.kr/\n#청약 #아파트청약 #청약일정 #생활청약",
+    "images": [
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-26/afternoon/1",
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-26/afternoon/2",
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-26/afternoon/3",
+      "https://cheongyak.saenghwal.kr/card-jpg/day/2026-11-26/afternoon/4"
+    ]
+  },
   "instagram": null
 }

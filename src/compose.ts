@@ -118,7 +118,8 @@ const BRANDS: Record<SiteAccount, { emoji: string; source: string; tags: string;
   jiwon: { emoji: '💰', source: '정부24 공공서비스 정보 기준 · 최종 확인은 정부24·소관기관', tags: '#지원금 #정부지원금 #복지 #생활지원', ig: { pointer: '📍 내게 맞는 지원금 찾기: 프로필 링크', save: '💰 저장해 두고 신청 기한 놓치지 마세요', tags: '#정부지원 #혜택' } },
 };
 export function composeSiteDaily(account: SiteAccount, feed: SiteDay, date: string, slot: Slot): { threads: {text:string;images:string[]}; instagram: {text:string;images:string[]}|null } | null {
-  const item = feed.date === date ? feed[slot] ?? null : null, brand = BRANDS[account];
+  // The sites still fill the 10:00 forenoon slot SNS dropped on 11/02; a week with few items leaves morning empty while forenoon has a post, so morning takes it.
+  const item = feed.date === date ? feed[slot] ?? (slot === 'morning' ? feed.forenoon : null) ?? null : null, brand = BRANDS[account];
   if (!item || !validUrl(item.pageUrl) || !item.cardsJpg.length || item.cardsJpg.some(url => !validUrl(url))) return null;
   const text = fitLines(`${brand.emoji} ${item.hook}`, item.facts.map(f => `✔ ${f}`), [brand.source, item.pageUrl, brand.tags]);
   if (!text) return null;
